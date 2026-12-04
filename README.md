@@ -91,3 +91,5 @@ Guigui Wang — Correctover · wangguigui@correctover.com
 - `evidence/sbsr/` — fixtures (17) + dual verifiers + battery-results.json (zero disagreements)
 
 > **Terminology note**: "ACM CCS" always refers to the ACM Conference on Computer and Communications Security. The project abbreviation "CCS" (Correctover Conformance Suite, full name TBD by owner) is a separate term; docs avoid conflating them. SBSR full name: Subject-Bound Session Receipt.
+
+> 🤝 **Partnership open** — data assets & verification services: [PARTNERSHIP.md](https://github.com/DSHCorrectover/verifier-divergence-corpus/blob/main/PARTNERSHIP.md)

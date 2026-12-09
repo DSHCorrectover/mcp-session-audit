@@ -1,5 +1,7 @@
 # mcp-session-audit
 
+> 🎯 **[Battlefield record](https://correctover-api.pages.dev/battlefield)** — independent, reproducible verification results against upstream projects. Every claim carries its evidence anchor; replay everything, trust nothing.
+
 [**Commercial verification engagements — independent, court-ready dossier**](https://dshcorrectover.github.io/correctover-recovery-admission/services.html) · [**Audit & conformance**](https://dshcorrectover.github.io/correctover-recovery-admission/services.html)
 
 **Naming the "Session-as-Identity" antinomy — and giving every MCP server a free checkup.**

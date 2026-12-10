@@ -2,6 +2,7 @@
 
 > Notes, vectors, and replay scripts for our upstream verification work are collected at [correctover-api.pages.dev/battlefield](https://correctover-api.pages.dev/battlefield)
 
+[**Trusted Data Shop** — verdicts feed / 229,827-vector corpus API / differential snapshots, buy-direct](https://correctover.pages.dev/shop) ·
 [**Commercial verification engagements — independent, court-ready dossier**](https://dshcorrectover.github.io/correctover-recovery-admission/services.html) · [**Audit & conformance**](https://dshcorrectover.github.io/correctover-recovery-admission/services.html)
 
 **Naming the "Session-as-Identity" antinomy — and giving every MCP server a free checkup.**

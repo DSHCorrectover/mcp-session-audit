@@ -1,0 +1,646 @@
+{
+  "dataset": "Canopii MCP Security Index",
+  "edition": "2026-12",
+  "capturedAt": "2026-12-14T07:49:42.755Z",
+  "source": "https://index.canopii.dev/mcp-security-index/2026-12",
+  "license": "https://creativecommons.org/licenses/by/4.0/",
+  "attribution": "Canopii Trust Index",
+  "corpus": {
+    "scored": 75193,
+    "pending": 4,
+    "servers": 95616,
+    "liveProbed": 2853,
+    "unverifiable": 20419
+  },
+  "grades": [
+    {
+      "n": 19598,
+      "pct": 26,
+      "grade": "A"
+    },
+    {
+      "n": 28637,
+      "pct": 38,
+      "grade": "B"
+    },
+    {
+      "n": 3181,
+      "pct": 4,
+      "grade": "C"
+    },
+    {
+      "n": 19625,
+      "pct": 26,
+      "grade": "D"
+    },
+    {
+      "n": 4152,
+      "pct": 6,
+      "grade": "F"
+    }
+  ],
+  "controls": [
+    {
+      "id": "code.no_command_injection",
+      "fail": 874,
+      "pass": 54238,
+      "warn": 414,
+      "guard": true,
+      "title": "No command-injection sinks",
+      "domain": "code_safety",
+      "weight": 10,
+      "failPct": 2,
+      "evaluated": 55526,
+      "notChecked": 19667,
+      "notApplicable": 0
+    },
+    {
+      "id": "code.no_code_eval",
+      "fail": 508,
+      "pass": 54773,
+      "warn": 245,
+      "guard": true,
+      "title": "No dynamic code execution",
+      "domain": "code_safety",
+      "weight": 8,
+      "failPct": 1,
+      "evaluated": 55526,
+      "notChecked": 19667,
+      "notApplicable": 0
+    },
+    {
+      "id": "code.no_path_traversal",
+      "fail": 0,
+      "pass": 40015,
+      "warn": 15511,
+      "guard": true,
+      "title": "No path traversal",
+      "domain": "code_safety",
+      "weight": 7,
+      "failPct": 0,
+      "evaluated": 55526,
+      "notChecked": 19667,
+      "notApplicable": 0
+    },
+    {
+      "id": "code.no_ssrf",
+      "fail": 0,
+      "pass": 38960,
+      "warn": 16566,
+      "guard": true,
+      "title": "No SSRF sinks",
+      "domain": "code_safety",
+      "weight": 6,
+      "failPct": 0,
+      "evaluated": 55526,
+      "notChecked": 19667,
+      "notApplicable": 0
+    },
+    {
+      "id": "code.no_unsafe_deserialize",
+      "fail": 132,
+      "pass": 55350,
+      "warn": 44,
+      "guard": true,
+      "title": "No unsafe deserialization",
+      "domain": "code_safety",
+      "weight": 6,
+      "failPct": 0,
+      "evaluated": 55526,
+      "notChecked": 19667,
+      "notApplicable": 0
+    },
+    {
+      "id": "secrets.no_committed_secrets",
+      "fail": 0,
+      "pass": 55526,
+      "warn": 0,
+      "guard": true,
+      "title": "No committed secrets",
+      "domain": "secrets",
+      "weight": 10,
+      "failPct": 0,
+      "evaluated": 55526,
+      "notChecked": 19667,
+      "notApplicable": 0
+    },
+    {
+      "id": "secrets.from_env",
+      "fail": 0,
+      "pass": 34693,
+      "warn": 20833,
+      "guard": false,
+      "title": "Credentials sourced from environment",
+      "domain": "secrets",
+      "weight": 3,
+      "failPct": 0,
+      "evaluated": 55526,
+      "notChecked": 19667,
+      "notApplicable": 0
+    },
+    {
+      "id": "supply.no_known_vulns",
+      "fail": 0,
+      "pass": 28832,
+      "warn": 7226,
+      "guard": false,
+      "title": "No known-vulnerable dependencies",
+      "domain": "supply_chain",
+      "weight": 9,
+      "failPct": 0,
+      "evaluated": 36058,
+      "notChecked": 19489,
+      "notApplicable": 19646
+    },
+    {
+      "id": "supply.deps_pinned",
+      "fail": 0,
+      "pass": 12313,
+      "warn": 43213,
+      "guard": false,
+      "title": "Dependencies pinned (lockfile)",
+      "domain": "supply_chain",
+      "weight": 5,
+      "failPct": 0,
+      "evaluated": 55526,
+      "notChecked": 19667,
+      "notApplicable": 0
+    },
+    {
+      "id": "supply.no_install_scripts",
+      "fail": 444,
+      "pass": 22000,
+      "warn": 0,
+      "guard": true,
+      "title": "No install/post-install scripts",
+      "domain": "supply_chain",
+      "weight": 5,
+      "failPct": 2,
+      "evaluated": 22444,
+      "notChecked": 5952,
+      "notApplicable": 46797
+    },
+    {
+      "id": "supply.not_typosquatting",
+      "fail": 21,
+      "pass": 28316,
+      "warn": 0,
+      "guard": true,
+      "title": "Package name not typosquatting",
+      "domain": "supply_chain",
+      "weight": 6,
+      "failPct": 0,
+      "evaluated": 28337,
+      "notChecked": 59,
+      "notApplicable": 46797
+    },
+    {
+      "id": "supply.provenance",
+      "fail": 0,
+      "pass": 6276,
+      "warn": 16168,
+      "guard": false,
+      "title": "Published with provenance",
+      "domain": "supply_chain",
+      "weight": 3,
+      "failPct": 0,
+      "evaluated": 22444,
+      "notChecked": 5952,
+      "notApplicable": 46797
+    },
+    {
+      "id": "supply.maintainer_established",
+      "fail": 0,
+      "pass": 3430,
+      "warn": 24907,
+      "guard": false,
+      "title": "Established maintainer",
+      "domain": "supply_chain",
+      "weight": 3,
+      "failPct": 0,
+      "evaluated": 28337,
+      "notChecked": 59,
+      "notApplicable": 46797
+    },
+    {
+      "id": "tool.no_injection_markers",
+      "fail": 3182,
+      "pass": 53711,
+      "warn": 0,
+      "guard": true,
+      "title": "Tool descriptions free of injection markers",
+      "domain": "tool_integrity",
+      "weight": 9,
+      "failPct": 6,
+      "evaluated": 56893,
+      "notChecked": 18300,
+      "notApplicable": 0
+    },
+    {
+      "id": "tool.schemas_strict",
+      "fail": 0,
+      "pass": 6586,
+      "warn": 32718,
+      "guard": false,
+      "title": "Strict tool input schemas",
+      "domain": "tool_integrity",
+      "weight": 4,
+      "failPct": 0,
+      "evaluated": 39304,
+      "notChecked": 35889,
+      "notApplicable": 0
+    },
+    {
+      "id": "tool.no_rug_pull",
+      "fail": 93,
+      "pass": 14333,
+      "warn": 7294,
+      "guard": true,
+      "title": "No risky post-publish tool changes (rug-pull)",
+      "domain": "tool_integrity",
+      "weight": 6,
+      "failPct": 0,
+      "evaluated": 21720,
+      "notChecked": 0,
+      "notApplicable": 53473
+    },
+    {
+      "id": "tool.no_runtime_mutation",
+      "fail": 2,
+      "pass": 39496,
+      "warn": 49,
+      "guard": true,
+      "title": "No in-session tool-definition changes",
+      "domain": "tool_integrity",
+      "weight": 5,
+      "failPct": 0,
+      "evaluated": 39547,
+      "notChecked": 11882,
+      "notApplicable": 0
+    },
+    {
+      "id": "tool.no_destructive_scope",
+      "fail": 3035,
+      "pass": 53858,
+      "warn": 0,
+      "guard": true,
+      "title": "No over-broad / destructive tools",
+      "domain": "tool_integrity",
+      "weight": 4,
+      "failPct": 5,
+      "evaluated": 56893,
+      "notChecked": 18300,
+      "notApplicable": 0
+    },
+    {
+      "id": "transport.uses_tls",
+      "fail": 0,
+      "pass": 47669,
+      "warn": 0,
+      "guard": true,
+      "title": "Remote endpoints use TLS",
+      "domain": "auth_transport",
+      "weight": 7,
+      "failPct": 0,
+      "evaluated": 47669,
+      "notChecked": 0,
+      "notApplicable": 27524
+    },
+    {
+      "id": "auth.declared",
+      "fail": 0,
+      "pass": 4568,
+      "warn": 43101,
+      "guard": false,
+      "title": "Authentication declared",
+      "domain": "auth_transport",
+      "weight": 5,
+      "failPct": 0,
+      "evaluated": 47669,
+      "notChecked": 0,
+      "notApplicable": 27524
+    },
+    {
+      "id": "auth.no_token_passthrough",
+      "fail": 134,
+      "pass": 22781,
+      "warn": 86,
+      "guard": true,
+      "title": "No token passthrough",
+      "domain": "auth_transport",
+      "weight": 6,
+      "failPct": 1,
+      "evaluated": 23001,
+      "notChecked": 11882,
+      "notApplicable": 16546
+    },
+    {
+      "id": "transport.origin_validated",
+      "fail": 189,
+      "pass": 1162,
+      "warn": 3841,
+      "guard": false,
+      "title": "Origin validated (DNS-rebinding protection)",
+      "domain": "auth_transport",
+      "weight": 4,
+      "failPct": 4,
+      "evaluated": 5192,
+      "notChecked": 29671,
+      "notApplicable": 16566
+    },
+    {
+      "id": "deploy.sandboxed",
+      "fail": 0,
+      "pass": 8683,
+      "warn": 46843,
+      "guard": false,
+      "title": "Execution sandboxing",
+      "domain": "auth_transport",
+      "weight": 3,
+      "failPct": 0,
+      "evaluated": 55526,
+      "notChecked": 19667,
+      "notApplicable": 0
+    },
+    {
+      "id": "dynamic.reachable",
+      "fail": 0,
+      "pass": 0,
+      "warn": 0,
+      "guard": false,
+      "title": "Live endpoint reachable",
+      "domain": "auth_transport",
+      "weight": 3,
+      "failPct": 0,
+      "evaluated": 0,
+      "notChecked": 0,
+      "notApplicable": 75193
+    },
+    {
+      "id": "dynamic.auth_enforced",
+      "fail": 0,
+      "pass": 0,
+      "warn": 0,
+      "guard": false,
+      "title": "Authentication enforced",
+      "domain": "auth_transport",
+      "weight": 4,
+      "failPct": 0,
+      "evaluated": 0,
+      "notChecked": 0,
+      "notApplicable": 75193
+    },
+    {
+      "id": "transport.no_bind_all",
+      "fail": 0,
+      "pass": 49568,
+      "warn": 5958,
+      "guard": false,
+      "title": "No bind-all / exposed debug",
+      "domain": "auth_transport",
+      "weight": 3,
+      "failPct": 0,
+      "evaluated": 55526,
+      "notChecked": 19667,
+      "notApplicable": 0
+    },
+    {
+      "id": "maint.actively_maintained",
+      "fail": 0,
+      "pass": 50629,
+      "warn": 2023,
+      "guard": false,
+      "title": "Actively maintained",
+      "domain": "maintenance",
+      "weight": 4,
+      "failPct": 0,
+      "evaluated": 52652,
+      "notChecked": 22541,
+      "notApplicable": 0
+    },
+    {
+      "id": "maint.not_archived",
+      "fail": 400,
+      "pass": 52252,
+      "warn": 0,
+      "guard": true,
+      "title": "Repository not archived",
+      "domain": "maintenance",
+      "weight": 2,
+      "failPct": 1,
+      "evaluated": 52652,
+      "notChecked": 22541,
+      "notApplicable": 0
+    },
+    {
+      "id": "gov.declares_license",
+      "fail": 0,
+      "pass": 37809,
+      "warn": 14843,
+      "guard": false,
+      "title": "Declares a license",
+      "domain": "maintenance",
+      "weight": 3,
+      "failPct": 0,
+      "evaluated": 52652,
+      "notChecked": 22541,
+      "notApplicable": 0
+    },
+    {
+      "id": "gov.security_policy",
+      "fail": 0,
+      "pass": 9363,
+      "warn": 46163,
+      "guard": false,
+      "title": "Has a security policy",
+      "domain": "maintenance",
+      "weight": 2,
+      "failPct": 0,
+      "evaluated": 55526,
+      "notChecked": 19667,
+      "notApplicable": 0
+    },
+    {
+      "id": "gov.signed_releases",
+      "fail": 0,
+      "pass": 0,
+      "warn": 0,
+      "guard": false,
+      "title": "Signed releases",
+      "domain": "maintenance",
+      "weight": 2,
+      "failPct": 0,
+      "evaluated": 0,
+      "notChecked": 75193,
+      "notApplicable": 0
+    },
+    {
+      "id": "reputation.adoption",
+      "fail": 0,
+      "pass": 21071,
+      "warn": 34279,
+      "guard": false,
+      "title": "Adoption & popularity",
+      "domain": "maintenance",
+      "weight": 2,
+      "failPct": 0,
+      "evaluated": 55350,
+      "notChecked": 19843,
+      "notApplicable": 0
+    }
+  ],
+  "headline": {
+    "dfPct": 32,
+    "noAuthPct": 57,
+    "secretsPct": 0,
+    "codeSafetyPct": 2,
+    "authTheaterPct": 3,
+    "toolPoisoningPct": 4
+  },
+  "confidence": [
+    {
+      "dfPct": 8,
+      "label": "High (80%+ verified)",
+      "servers": 46411,
+      "avgScore": 83
+    },
+    {
+      "dfPct": 3,
+      "label": "60–80% verified",
+      "servers": 9115,
+      "avgScore": 78
+    },
+    {
+      "dfPct": 100,
+      "label": "Low (under 40% verified)",
+      "servers": 19667,
+      "avgScore": 40
+    }
+  ],
+  "ecosystems": [
+    {
+      "dfPct": 46,
+      "label": "repo / remote-only",
+      "servers": 45514,
+      "avgScore": 63
+    },
+    {
+      "dfPct": 11,
+      "label": "npm",
+      "servers": 22442,
+      "avgScore": 83
+    },
+    {
+      "dfPct": 8,
+      "label": "pypi",
+      "servers": 5908,
+      "avgScore": 81
+    },
+    {
+      "dfPct": 4,
+      "label": "mcpb",
+      "servers": 955,
+      "avgScore": 84
+    },
+    {
+      "dfPct": 2,
+      "label": "cargo",
+      "servers": 191,
+      "avgScore": 88
+    },
+    {
+      "dfPct": 5,
+      "label": "nuget",
+      "servers": 183,
+      "avgScore": 88
+    }
+  ],
+  "generatedAt": "2026-12-14T07:49:42.754Z",
+  "toolSurface": [
+    {
+      "dfPct": 3,
+      "label": "No tools",
+      "servers": 18300,
+      "avgScore": 83
+    },
+    {
+      "dfPct": 42,
+      "label": "1–5 tools",
+      "servers": 24149,
+      "avgScore": 68
+    },
+    {
+      "dfPct": 41,
+      "label": "6–20 tools",
+      "servers": 21303,
+      "avgScore": 69
+    },
+    {
+      "dfPct": 39,
+      "label": "20+ tools",
+      "servers": 11441,
+      "avgScore": 63
+    }
+  ],
+  "scoreSummary": {
+    "max": 100,
+    "min": 12,
+    "p25": 40,
+    "p75": 90,
+    "mean": 71,
+    "median": 84
+  },
+  "scoringVersion": "2.11.0",
+  "popularityStars": [
+    {
+      "dfPct": 14,
+      "label": "1,000+ stars",
+      "servers": 493,
+      "avgScore": 78
+    },
+    {
+      "dfPct": 13,
+      "label": "100–999 stars",
+      "servers": 1690,
+      "avgScore": 79
+    },
+    {
+      "dfPct": 10,
+      "label": "10–99 stars",
+      "servers": 3839,
+      "avgScore": 81
+    },
+    {
+      "dfPct": 7,
+      "label": "Under 10 stars",
+      "servers": 46630,
+      "avgScore": 82
+    }
+  ],
+  "popularityDownloads": [
+    {
+      "dfPct": 7,
+      "label": "100k+/month",
+      "servers": 59,
+      "avgScore": 85
+    },
+    {
+      "dfPct": 10,
+      "label": "10k–100k/month",
+      "servers": 249,
+      "avgScore": 82
+    },
+    {
+      "dfPct": 7,
+      "label": "1k–10k/month",
+      "servers": 3777,
+      "avgScore": 85
+    },
+    {
+      "dfPct": 14,
+      "label": "Under 1k/month",
+      "servers": 14471,
+      "avgScore": 82
+    }
+  ]
+}

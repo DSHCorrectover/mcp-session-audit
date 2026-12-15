@@ -49,24 +49,13 @@ Buyers, journalists and regulators read "31% of MCP servers score D or F" as "31
 
 ## Reproduction (≈10 min, no credentials)
 
+The frozen snapshot (snapshot-data.json, SHA-256 = 8269430b64fc4bdb9aeb8311fee6ce5c2c056b0671982b63445ce82c8f2b61a0, identical to the publisher's file) is the default source — this audit never touches the publisher's live endpoints. To re-check against a revised live file, run `python3 reproduce.py` without `--offline` (it fetches with an audit User-Agent and falls back to the snapshot).
+
 ```bash
-curl -sL https://index.canopii.dev/mcp-security-index/2026-12/data.json -o d.json
-python3 - <<'PY'
-import json
-d=json.load(open('d.json'))
-g={x['grade']:x['n'] for x in d['grades']}
-fails=sum(c['fail'] for c in d['controls'])
-low=d['confidence'][2]['servers']
-df=g['D']+g['F']
-print("D+F:", df, "| control fails (upper bound, instances):", fails,
-      "| low-confidence pool:", low,
-      "| unexplained D+F >=:", df-fails)
-print("dynamic evaluated:", {c['id']:c['evaluated'] for c in d['controls'] if c['id'].startswith('dynamic.')})
-print("signed_releases evaluated:", [c['evaluated'] for c in d['controls'] if c['id']=='gov.signed_releases'][0])
-PY
+python3 reproduce.py --offline
 ```
 
-Expected output: `D+F: 23777 | control fails: 9014 | low pool: 19667 | unexplained >= 14763` and `dynamic evaluated: 0`.
+Expected output: `D+F total: 23777 | control fail instances: 9014 | low-confidence pool: 19667 | D grade: 19625 | unexplained D/F >=: 14763 | dynamic evaluated: 0 | signed_releases evaluated: 0` — `ALL PASS`.
 
 ## Contact
 

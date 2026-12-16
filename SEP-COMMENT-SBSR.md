@@ -1,5 +1,7 @@
 # SEP Comment Draft — Session-Subject Binding (SBSR, one page)
 
+
+> **演进注（2026-12-16）**：本文写作时的协议基线为 2025-06-18/2025-11-25。规范 2026-07-28 已移除 `Mcp-Session-Id` 与握手（SEP-2567/2575）——本文 Session-as-Identity 论点的历史记录原样保留；v2 对位升级见 [STATELESS-IDENTITY.md](STATELESS-IDENTITY.md)（自报 `_meta` 零验证 + explicit-handle 零授权绑定 + 官方原文承认无会话下无法安全 scoping）。
 **Status**: DRAFT for comment — not submitted. No claim of acceptance or endorsement.
 **Intended channel**: modelcontextprotocol SEP discussion (comment on session management / security SEP), plus issue trackers of the two measured SDKs.
 **Rule**: every factual claim below links to replayable evidence in this repository.

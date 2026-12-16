@@ -16,7 +16,7 @@
 **Antinomy（三环）：**
 
 1. **身份 = 自报，零验证**：clientInfo 从握手时的一次性声明变成每请求 `_meta` 自报。任何请求可来自任何实例、自称任何 client——协议层没有任何机制验证「这个请求是谁发的」。SEP-2243 只让服务端校验 header 与 body **一致性**，不校验**真实性**。
-2. **状态 = 模型线程传递的 handle，零授权绑定**：官方把状态管理显式交给模型（basket_id 在工具间传递）。handle 被截获/猜中/跨会话重放 = 权限被接管；模型不可辨别一个 handle 是否属于「当前被授权的那个用户」。官方原文承认这模式让模型可以「hand them off between steps」——对正当用户是特性，对攻击者是通道。
+2. **状态 = 模型线程传递的 handle，零授权绑定**：官方把状态管理显式交给模型（basket_id 在工具间传递）。handle 被截获/猜中/跨会话重放 = 权限被接管；模型不可辨别一个 handle 是否属于「当前被授权的那个用户」。官方原文承认这模式让模型可以「hand them off between steps」——对正当用户是特性，对攻击者是通道。**规范级锚（Security Best Practices, 2026-07-28）**：官方设立「State Handle Hijacking」节并原文规定「MCP servers MUST NOT treat possession of a state handle as authentication」——持有≠授权从论点升格为规范要求；但该缓解只有 server 侧可做（`<user_id>:<handle>` 键控），第三方不可验证——独立判定层空位的官方自证。
 3. **官方亲口承认 scoping 缺口**：`tasks/list` 移除理由原文=「无会话无法安全 scoping」。即官方在 Tasks 域承认：没有会话，就没有安全的范围界定。但同样的无会话条件适用于**所有**工具调用——scoping 问题是协议层的，不是 Tasks 特有的。
 
 ## 三、对位：动作级签名收据补双缺口

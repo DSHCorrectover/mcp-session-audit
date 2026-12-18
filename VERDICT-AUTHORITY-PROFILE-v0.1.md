@@ -57,6 +57,17 @@ When a receipt's own decision and an authority verdict claim disagree, or two au
 - Proposal thread: VeritasActa/drafts#10, jagmarques/asqav-sdk#785.
 - Live precedent for the authority role: Correctover corpus (DOI-published, government-registered 202611240000004, weekly-updated).
 
-## 7. ML-DSA-65 implementation check (2026-12-18, measured)
+## 7. ML-DSA-65 implementation check (2026-12-18, measured; upgraded to spec-anchored)
 
-`@noble/post-quantum` submodule `ml-dsa.js`, `ml_dsa65`, Node 24: keygen → pk **1952 B** / sk 4032 B; sign(msg, sk) → sig **3309 B**; verify(**sig, msg, pk**) → `true`; tampered-message and foreign-key cases both rejected. Byte sizes match marques-09 §5.1 exactly (1952/3309 per FIPS 204) — cross-profile verification with the Asqav lineage is feasible with this library. Note the non-standard argument order (`sig, msg, pk`), unusual vs Ed25519 conventions; wrap it.
+**Spec anchor (authoritative): NIST FIPS 204, Table 2** (DOI 10.6028/NIST.FIPS.204; full-text PDF SHA-256 `57239b9f84c03227...` prefix, 3,291,746 bytes, archived locally 2026-12-18). ML-DSA-65: Category 3, pk **1952 B** / sk **4032 B** / sig **3309 B**. marques-09 §5.1 byte counts are consistent with — and now superseded by — the FIPS 204 anchor.
+
+Two independent implementations, differential run (divergence matrix v0.1, `case/pqc-mldsa/`):
+
+| check | @noble/post-quantum 0.8.0 | dilithium-py 1.5.1 |
+|---|---|---|
+| baseline verify | ACCEPT, sizes match FIPS Table 2 | ACCEPT, sizes match |
+| pk length ±1 (§3.6.2 shall) | exception (RangeError, explicit length gate) | exception (ValueError, explicit length gate) |
+| sig length ±1 (§3.6.2 shall) | **exception** (RangeError) | **silent REJECT** (returns False) — **rejection-behavior divergence** |
+| tampered sig (mid bitflip) | REJECT | REJECT |
+
+**Recorded divergences** (implementation-level, not pass/fail): (1) sig-length violation surfaces as exception on noble vs boolean False on dilithium-py — integrators wrapping verify() must normalize both forms before mapping to a verdict; (2) argument orders are opposite on both call sites (`sign(msg, sk)`/`verify(sig, msg, pk)` on noble vs `sign(sk, msg)`/`verify(pk, msg, sig)` on dilithium-py) — mis-ordered calls surface as length errors, not argument errors; (3) dilithium-py exposes no HashML-DSA surface (VG-3 variant-ambiguity vector: implementation-surface absent). Verdict records under this profile **shall** carry an `error_class` field (exception/type vs return-false) for ML-DSA verdicts.

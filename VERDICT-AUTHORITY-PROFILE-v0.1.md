@@ -56,3 +56,7 @@ When a receipt's own decision and an authority verdict claim disagree, or two au
 - Landscape map: `IETF-AGENT-RECEIPT-SCOPE-MAP.md` (this repo).
 - Proposal thread: VeritasActa/drafts#10, jagmarques/asqav-sdk#785.
 - Live precedent for the authority role: Correctover corpus (DOI-published, government-registered 202611240000004, weekly-updated).
+
+## 7. ML-DSA-65 implementation check (2026-12-18, measured)
+
+`@noble/post-quantum` submodule `ml-dsa.js`, `ml_dsa65`, Node 24: keygen → pk **1952 B** / sk 4032 B; sign(msg, sk) → sig **3309 B**; verify(**sig, msg, pk**) → `true`; tampered-message and foreign-key cases both rejected. Byte sizes match marques-09 §5.1 exactly (1952/3309 per FIPS 204) — cross-profile verification with the Asqav lineage is feasible with this library. Note the non-standard argument order (`sig, msg, pk`), unusual vs Ed25519 conventions; wrap it.

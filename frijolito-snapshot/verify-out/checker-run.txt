@@ -1,0 +1,18 @@
+ frijolito. open checker
+ 
+ Receipt FJ2-4f5c7b27968e313ff4bc33d2d0791b7ed49687ed3b43d1bfab5e4ceb3bf9f750
+ 
+   PASS  frijolito.app says VALID
+   PASS  receipt ID ends with the hash committed in the root
+   PASS  daily root body hashes to its root_hash
+   PASS  daily root #69 signed Ed25519
+   PASS  daily root #69 signed SLH-DSA-SHA2-128s
+   PASS  daily root carries both the classic and the post-quantum signature
+   PASS  receipt hash + salt give the committed leaf
+   PASS  Merkle inclusion proof leads to the signed root (RFC 9162)
+   ----  Bitcoin anchor: pending
+   ----  RFC 3161 timestamp from http://timestamp.digicert.com at 2026-12-23T01:19:19.957Z
+   ----  Sigstore Rekor entry: https://search.sigstore.dev/?logIndex=4555175238
+   ----  Download the receipt file from its verify page to also check its own signatures offline.
+ 
+ VERIFIED: 8 checks passed

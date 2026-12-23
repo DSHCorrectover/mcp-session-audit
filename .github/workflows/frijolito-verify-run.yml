@@ -1,0 +1,36 @@
+name: frijolito-verify-run
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - name: Independent verification (official checker + raw receipt fetch)
+        run: |
+          set -euo pipefail
+          mkdir -p frijolito-snapshot/verify-out
+          git clone --depth 1 https://github.com/slyaidevelop/frijolito-skills.git /tmp/fskills
+          cd /tmp/fskills/verify && npm install --no-fund --no-audit @noble/post-quantum >/dev/null 2>&1
+          node frijolito-verify.mjs FJ2-4f5c7b27968e313ff4bc33d2d0791b7ed49687ed3b43d1bfab5e4ceb3bf9f750 2>&1 | tee "$GITHUB_WORKSPACE/frijolito-snapshot/verify-out/checker-run.txt"
+          grep -q "VERIFIED" "$GITHUB_WORKSPACE/frijolito-snapshot/verify-out/checker-run.txt" || echo "CHECKER_NOT_VERIFIED (recorded, not swallowed)"
+          # raw receipt file attempts (record whatever answers)
+          for ep in "receipt?receipt_id=FJ2-4f5c7b27968e313ff4bc33d2d0791b7ed49687ed3b43d1bfab5e4ceb3bf9f750" "get_receipt?receipt_id=FJ2-4f5c7b27968e313ff4bc33d2d0791b7ed49687ed3b43d1bfab5e4ceb3bf9f750" "verify_receipt?receipt_id=FJ2-4f5c7b27968e313ff4bc33d2d0791b7ed49687ed3b43d1bfab5e4ceb3bf9f750"; do
+            name=$(echo "$ep" | cut -d'?' -f1 | tr '/' '_')
+            curl -fsS --max-time 60 "https://frijolito.app/api/functions/$ep" -o "frijolito-snapshot/verify-out/$name.json" && echo "OK $ep" || echo "NOANSWER $ep"
+          done
+          test -n "$(ls -A frijolito-snapshot/verify-out 2>/dev/null)" || { echo "NO ARTIFACTS - ABORT"; exit 1; }
+          sha256sum frijolito-snapshot/verify-out/* | tee frijolito-snapshot/verify-out/SHA256SUMS.txt
+      - name: Commit results
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add frijolito-snapshot/verify-out
+          git commit -m "frijolito FJ2 receipt independent verification run (checker + raw endpoints)"
+          git push

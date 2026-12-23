@@ -1,0 +1,2 @@
+82ccb6f5137056634c6481e5f3dfd4abafdee07a89c7eabb0b5c7afdc36f5a46  frijolito-snapshot/frijolito-keys.json
+d703f93afdeddcd591720aed61e022ba77f1378542fa0a71829088170de8cbf1  frijolito-snapshot/verify-FJ2.html

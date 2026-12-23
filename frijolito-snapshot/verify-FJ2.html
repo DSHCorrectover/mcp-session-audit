@@ -1,0 +1,810 @@
+<!DOCTYPE html>
+<html lang="en" style="color-scheme: light">
+ <head>
+  <meta charset="utf-8"/>
+  <script id="b44-page-issues">
+   (function () {
+  try {
+    var CONTEXT = "eyJhIjoiNmE5MWMzY2Q4NWM2OTE3NDQ4MDc1Yzk3IiwiZCI6ImdpdC01OTkxMThmMGU5OGY4ODA5MmQzZGViNDVhZDg0YWJhNTMwMTQxZGZlLTllZDIzZmI3ZTUxMWU2MTNlMTI0NTUxZGY3MDhiZmVkIiwidCI6MTc5ODAwODAzMTk4MywidiI6MTc5ODAwNDg2NzQ5N30.JfZ75x9A7syJVfqoC5BsI7SyKycFDy7ty698k_2vKbk";
+    // When the ingest stops accepting CONTEXT (page_context.MAX_AGE_MS after serving signed it), by the visitor's clock.
+    var CONTEXT_EXPIRES_AT = Number(1798094431983);
+    var ENDPOINT = "/api/apps/6a91c3cd85c6917448075c97/production-agent/page-issues";
+    // Where the scripts Base44 loads into the page run from (injected_scripts.py); "/..." is this page's own host.
+    var OWN_SCRIPTS = ["unpkg.com/rrweb@2.0.0-alpha.20/dist/rrweb.umd.cjs", "connect.facebook.net/en_US/fbevents.js", "connect.facebook.net/signals/", "analytics.tiktok.com/i18n/pixel/events.js", "analytics.tiktok.com/", "snap.licdn.com/li.lms-analytics/insight.min.js", "snap.licdn.com/", "bzrcdn.openai.com/sdk/oaiq.min.js", "bzrcdn.openai.com/", "www.googletagmanager.com/gtag/js", "www.googletagmanager.com/", "www.googleadservices.com/", "googleads.g.doubleclick.net/", "bat.bing.com/bat.js", "bat.bing.com/", "s.pinimg.com/ct/core.js", "s.pinimg.com/", "static.ads-twitter.com/uwt.js", "static.ads-twitter.com/", "sc-static.net/scevent.min.js", "sc-static.net/", "tr.snapchat.com/config/", "www.redditstatic.com/ads/pixel.js", "www.redditstatic.com/", "www.clarity.ms/tag/", "www.clarity.ms/", "scripts.clarity.ms/", "static.hotjar.com/c/hotjar-", "static.hotjar.com/", "script.hotjar.com/", "us-assets.i.posthog.com/static/array.js", "us-assets.i.posthog.com/", "eu-assets.i.posthog.com/", "us.i.posthog.com", "eu.i.posthog.com", "cdn.segment.com/analytics.js/v1/", "cdn.segment.com/", "/static/js/badge.js", "cdn.tailwindcss.com"];
+    var MAX_DISTINCT = 10;
+    // Places one error is reported from (stacks, routes); its later ones count on the first, leaving room for others.
+    var MAX_PLACES = 3;
+    var MAX_SENDS = 60;
+    var MESSAGE_CHARS = 500;
+    var STACK_CHARS = 3000;
+    var SEND_DELAY_MS = 5000;
+    // Receipts of failed platform calls an entry sends at most at once (feed/receipt.py), each as the server sent it.
+    var MAX_RECEIPTS = 5;
+    // Under keepalive's 64 KB cap on the last send's body: past it the browser refuses the whole delivery.
+    var KEEPALIVE_BYTES = 60000;
+    var RECEIPT_HEADER = "x-b44-call-receipt";
+    function redactUrl(u){try{u=String(u||'');var q=u.indexOf('?');if(q>=0)u=u.slice(0,q);var h=u.indexOf('#');if(h>=0)u=u.slice(0,h);return u;}catch(_){return'';}}function redactText(s){try{s=String(s||'');return s.replace(/https?:\/\/[^\s)'\"]+|\/[^\s)'\"]*[?#][^\s)'\"]*/g,function(m){return redactUrl(m);});}catch(_){return'';}}
+    // First in <head>, so this is the browser's own fetch: an app's wrapper never sees, or loops on, a report.
+    var nativeFetch = window.fetch;
+    // An inline script's frames name the URL the document loaded at, whatever the router has done since.
+    var documentUrl = redactUrl(location.href);
+    var entries = {};
+    var places = {};
+    var distinct = 0;
+    var sends = 0;
+    var timer = null;
+    var leaving = false;
+    // The commit the app's bundle was built from: its Base44 SDK sends it on every API call, which it makes with XHR.
+    var buildCommit = null;
+    var xhr = window.XMLHttpRequest && window.XMLHttpRequest.prototype;
+    var setRequestHeader = xhr && xhr.setRequestHeader;
+    if (setRequestHeader) {
+      xhr.setRequestHeader = function (name, value) {
+        if (!buildCommit && /^x-base44-build$/i.test(name) && /^[0-9a-f]{40}$/.test(value)) buildCommit = value;
+        return setRequestHeader.apply(this, arguments);
+      };
+    }
+
+    function browser() {
+      var agent = navigator.userAgent || "";
+      if (/Edg(A|iOS)?\//.test(agent)) return "edge";
+      if (/Firefox\/|FxiOS\//.test(agent)) return "firefox";
+      if (/Chrome\/|CriOS\//.test(agent)) return "chrome";
+      if (/Safari\//.test(agent)) return "safari";
+      return "other";
+    }
+
+    function topFrame(stack) {
+      var match = /([a-z][a-z0-9+.-]*:\/\/[^\s()]+?):(\d+)(?::(\d+))?/i.exec(stack || "");
+      return match ? { url: redactUrl(match[1]), at: match[0] } : null;
+    }
+
+    function foreign(url) {
+      if (!url) return false;
+      if (/^(chrome|moz|safari|safari-web|ms-browser)-extension:|^webkit-masked-url:/i.test(url)) return true;
+      if (url === documentUrl) return true;
+      var place = url.replace(/^[a-z][a-z0-9+.-]*:\/\//i, "");
+      for (var i = 0; i < OWN_SCRIPTS.length; i++) {
+        var own = OWN_SCRIPTS[i].charAt(0) === "/" ? location.host + OWN_SCRIPTS[i] : OWN_SCRIPTS[i];
+        if (place.indexOf(own) === 0) return true;
+      }
+      return false;
+    }
+
+    // The SDK's error for a failed call holds the axios error (`originalError`); functions.invoke rejects with that
+    // error itself. Either may be another error's `cause`.
+    function receiptOf(error) {
+      for (var depth = 0; depth < 3 && error && typeof error === "object"; depth++) {
+        var response = error.response || (error.originalError && error.originalError.response);
+        var headers = response && response.headers;
+        var value = headers && (typeof headers.get === "function" ? headers.get(RECEIPT_HEADER) : headers[RECEIPT_HEADER]);
+        if (typeof value === "string" && value.length <= 2048) return value;
+        error = error.cause;
+      }
+      return "";
+    }
+
+    // A failed SDK or axios call with no HTTP response (`Network Error`): the visitor's connection, or a request the
+    // browser aborted or blocked. Nothing the app's code can fix, so the ingest counts it and files nothing.
+    function noResponse(error) {
+      for (var depth = 0; depth < 3 && error && typeof error === "object"; depth++) {
+        var call = error.isAxiosError ? error : error.originalError;
+        if (call && call.isAxiosError) return !call.response;
+        error = error.cause;
+      }
+      return false;
+    }
+
+    // An app's own error wrapping a request that timed out: `AbortSignal.timeout()` rejects with a `TimeoutError`, an
+    // AbortController a timer aborts with an `AbortError`. The ingest counts it and files nothing.
+    function timedOut(error) {
+      for (var depth = 0; depth < 3 && error && typeof error === "object"; depth++) {
+        error = error.cause;
+        if (error && (error.name === "AbortError" || error.name === "TimeoutError")) return true;
+      }
+      return false;
+    }
+
+    function add(kind, name, message, stack, source, receipt, unanswered, timeout) {
+      message = String(message || "");
+      if (/^ResizeObserver loop/.test(message)) return;
+      var frame = topFrame(stack);
+      if (foreign(frame ? frame.url : redactUrl(source || ""))) return;
+      // `onLine` false is certain (true isn't): the ingest drops what a page threw while offline.
+      var offline = navigator.onLine === false;
+      // One wrapper's error is reported apart for answered, unanswered and timed-out calls: the ingest drops the last two.
+      var error = kind + "\n" + name + "\n" + message + (unanswered ? "\nno_response" : "") + (offline ? "\noffline" : "") +
+        (timeout ? "\ntimed_out" : "");
+      var key = error + "\n" + String(stack || source || "").slice(0, STACK_CHARS) + "\n" + location.pathname;
+      var entry = entries[key] || (places[error] && places[error].length >= MAX_PLACES && places[error][0]);
+      if (!entry) {
+        if (distinct >= MAX_DISTINCT) return;
+        distinct += 1;
+        entry = entries[key] = {
+          kind: kind,
+          name: String(name || "").slice(0, 64),
+          message: redactText(message.slice(0, MESSAGE_CHARS)),
+          stack: String(stack || "").slice(0, STACK_CHARS).split("\n").map(function (line) {
+            var pos = /(:\d+:\d+\)?\s*)$/.exec(line);
+            return pos ? redactText(line.slice(0, pos.index)) + pos[1] : redactText(line);
+          }).join("\n"),
+          page: location.pathname,
+          count: 0,
+          sent: 0,
+          receipts: []
+        };
+        if (unanswered) entry.no_response = true;
+        if (offline) entry.offline = true;
+        if (timeout) entry.timed_out = true;
+        (places[error] = places[error] || []).push(entry);
+      }
+      entry.count += 1;
+      entry.at = Date.now();
+      if (receipt && entry.receipts.length < MAX_RECEIPTS && entry.receipts.indexOf(receipt) < 0) entry.receipts.push(receipt);
+      if (!timer) timer = setTimeout(flush, SEND_DELAY_MS);
+    }
+
+    // The app SDK's login token, read and never written, so the ingest can count a signed-in visitor once.
+    function loginToken() {
+      try {
+        return window.localStorage.getItem("base44_access_token") || undefined;
+      } catch (e) {
+        return undefined;
+      }
+    }
+
+    // At least the UTF-8 length: a surrogate pair counts 6, not 4.
+    function utf8Bytes(text) {
+      var bytes = 0;
+      for (var i = 0; i < text.length; i++) {
+        var code = text.charCodeAt(i);
+        bytes += code < 0x80 ? 1 : code < 0x800 ? 2 : 3;
+      }
+      return bytes;
+    }
+
+    // Never throws: a throw here would come back through the error listener.
+    function flush(unloading) {
+      try {
+        send(unloading);
+      } catch (e) {}
+    }
+
+    function send(unloading) {
+      clearTimeout(timer);
+      timer = null;
+      var reports = [];
+      for (var key in entries) {
+        var entry = entries[key];
+        if (entry.count > entry.sent) {
+          var report = {
+            kind: entry.kind, name: entry.name, message: entry.message, stack: entry.stack, page: entry.page,
+            count: entry.count - entry.sent, at: entry.at
+          };
+          if (entry.receipts.length) report.receipts = entry.receipts;
+          if (entry.no_response) report.no_response = true;
+          if (entry.offline) report.offline = true;
+          if (entry.timed_out) report.timed_out = true;
+          reports.push(report);
+          entry.sent = entry.count;
+          entry.receipts = [];
+        }
+      }
+      if (!reports.length || sends >= MAX_SENDS || !nativeFetch || Date.now() > CONTEXT_EXPIRES_AT) return;
+      sends += 1;
+      var delivery = { context: CONTEXT, browser: browser(), reports: reports, token: loginToken() };
+      if (buildCommit) delivery.commit = buildCommit;
+      var body = JSON.stringify(delivery);
+      // keepalive caps the body at 64 KB, so only the last send of a page uses it, its latest reports without
+      // receipts until it fits.
+      for (var i = reports.length - 1; unloading && i >= 0 && utf8Bytes(body) > KEEPALIVE_BYTES; i--) {
+        if (!reports[i].receipts) continue;
+        delete reports[i].receipts;
+        body = JSON.stringify(delivery);
+      }
+      var options = {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: body
+      };
+      if (unloading) options.keepalive = true;
+      nativeFetch.call(window, ENDPOINT, options).catch(function () {});
+    }
+
+    window.addEventListener("error", function (event) {
+      try {
+        var error = event.error;
+        // A cross-origin script's error with no detail.
+        if (!error && /^Script error\.?$/.test(event.message || "")) return;
+        var stack = error && error.stack;
+        if (!stack && event.filename) stack = event.filename + ":" + event.lineno + ":" + event.colno;
+        add(
+          "error", error && error.name, (error && error.message) || event.message, stack, event.filename,
+          receiptOf(error), noResponse(error), timedOut(error)
+        );
+      } catch (e) {}
+    });
+
+    window.addEventListener("unhandledrejection", function (event) {
+      try {
+        var reason = event.reason;
+        var isError = reason && typeof reason === "object" && "message" in reason;
+        var name = isError ? reason.name : "";
+        if (name === "AbortError") return;
+        // Requests the browser cancels as the page goes away reject with a TypeError.
+        if (leaving && name === "TypeError") return;
+        add(
+          "rejection", name, isError ? reason.message : String(reason), isError ? reason.stack : "", "",
+          receiptOf(reason), noResponse(reason), timedOut(reason)
+        );
+      } catch (e) {}
+    });
+
+    window.addEventListener("beforeunload", function () {
+      leaving = true;
+      // Runs only when the page stayed after all.
+      setTimeout(function () { leaving = false; }, 1000);
+    });
+
+    window.addEventListener("pagehide", function () {
+      leaving = true;
+      flush(true);
+    });
+
+    // A page restored from the back/forward cache keeps this document, and with it the flag.
+    window.addEventListener("pageshow", function () {
+      leaving = false;
+    });
+  } catch (e) {}
+})();
+  </script>
+  <script>
+   (function(){var o=Storage.prototype.removeItem;Storage.prototype.removeItem=function(k){if(k==='base44_access_token'){try{var t=this.getItem(k);t&&(document.cookie='base44_sign_out_token='+encodeURIComponent(t)+';path=/api/apps/auth/logout;max-age=60'+(location.protocol!=='https:'?';SameSite=Strict':window.top!==window.self?';SameSite=None;Secure;Partitioned':';SameSite=Strict;Secure'))}catch(e){}}return o.call(this,k)}})();
+  </script>
+  <link href="/brand/favicon.svg" rel="icon" type="image/svg+xml"/>
+  <link href="/brand/favicon-32.png" rel="icon" sizes="32x32" type="image/png"/>
+  <link href="/brand/apple-touch-icon.png" rel="apple-touch-icon"/>
+  <meta content="width=device-width, initial-scale=1.0, viewport-fit=cover" name="viewport"/>
+  <meta content="light" name="color-scheme"/>
+  <meta content="#F7F3EC" name="theme-color"/>
+  <meta content="default" name="apple-mobile-web-app-status-bar-style"/>
+  <script>
+   // booking.frijolito.app is Core's booking door: its page is the static
+      // /book.html (Base44 serves no folder index pages). Go there before the app loads.
+      if (location.hostname === 'booking.frijolito.app' && location.pathname !== '/book.html') location.replace('/book.html' + location.search);
+  </script>
+  <script>
+   // First paint matches the site default (light). A visitor who chose dark
+      // (fj-site-theme in localStorage, see src/lib/siteTheme.js) gets dark at once.
+      (function () {
+        var dark = false;
+        try { dark = localStorage.getItem("fj-site-theme") === "dark"; } catch (e) {}
+        if (!dark) return;
+        var root = document.documentElement;
+        root.classList.add("dark");
+        root.style.colorScheme = "dark";
+        var scheme = document.querySelector('meta[name="color-scheme"]');
+        var theme = document.querySelector('meta[name="theme-color"]');
+        if (scheme) scheme.setAttribute("content", "dark");
+        if (theme) theme.setAttribute("content", "#161513");
+      })();
+  </script>
+  <!-- The type comes from Google Fonts. One stylesheet here (not @imports inside the CSS bundle)
+         so the browser finds it at once instead of after the bundle loads; same three families. -->
+  <link href="https://fonts.googleapis.com" rel="preconnect"/>
+  <link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+  <!-- Dec 3 speed pass: fonts load alongside the page instead of holding it back (text shows at once, then takes the brand face). -->
+  <link as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700&amp;family=Instrument+Serif:ital@0;1&amp;family=Playfair+Display:ital,wght@0,400;0,500;0,600;1,400&amp;display=swap" onload="this.onload=null;this.rel='stylesheet'" rel="preload"/>
+  <noscript>
+   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700&amp;family=Instrument+Serif:ital@0;1&amp;family=Playfair+Display:ital,wght@0,400;0,500;0,600;1,400&amp;display=swap" rel="stylesheet"/>
+  </noscript>
+  <link href="/manifest.json" rel="manifest"/>
+  <!-- The one loader (Dec 7, src/lib/frijoHold.js): Core's ink bean with the orange dot circling it. It is the first
+         paint on every page but the front door and the tour, waits a beat so a fast load never shows it, and the app
+         keeps the same layer up until the page is drawn. -->
+  <style id="fj-hold-css">
+   :root { --fj-hold-bg: hsl(38 41% 95%); --fj-hold-ink: hsl(40 7% 8%); }
+      :root.dark { --fj-hold-bg: hsl(40 7% 8%); --fj-hold-ink: hsl(38 41% 95%); }
+      #fj-hold{position:fixed;inset:0;z-index:2147483000;display:grid;place-items:center;background:var(--fj-hold-bg,#F7F3EC);color:var(--fj-hold-ink,#161513);opacity:0;visibility:hidden;pointer-events:none;transition:opacity .32s cubic-bezier(.16,1,.3,1),visibility 0s linear .32s}
+      #fj-hold.is-on{opacity:1;visibility:visible;pointer-events:auto;transition:opacity .4s cubic-bezier(.16,1,.3,1),visibility 0s}
+      #fj-hold.is-boot{visibility:visible;pointer-events:auto;animation:fj-hold-in .42s cubic-bezier(.16,1,.3,1) .28s both}
+      #fj-hold .fj-hold-in{display:grid;justify-items:center;gap:18px}
+      #fj-hold svg{width:clamp(64px,12vmin,88px);height:clamp(64px,12vmin,88px);overflow:visible;transform:scale(.96);transition:transform .9s cubic-bezier(.16,1,.3,1)}
+      #fj-hold.is-on svg,#fj-hold.is-boot svg{transform:none}
+      #fj-hold .fj-hold-dot{fill:#FB7421}
+      #fj-hold .fj-hold-say{margin:0;min-height:1.4em;font:500 13px/1.4 ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;letter-spacing:.01em;color:var(--fj-hold-ink,#161513);opacity:0;transform:translateY(4px);transition:opacity .5s ease,transform .6s cubic-bezier(.16,1,.3,1)}
+      #fj-hold.is-said .fj-hold-say{opacity:.55;transform:none}
+      @keyframes fj-hold-in{from{opacity:0}to{opacity:1}}
+      @media (prefers-reduced-motion:reduce){#fj-hold,#fj-hold.is-on{transition:opacity .2s linear,visibility 0s}#fj-hold svg{transition:none;transform:none}}
+  </style>
+  <title>
+   Verify Receipt | Frijolito
+  </title>
+  <meta content="Verify Receipt on Frijolito. Frijolito gives a small business or creator their own app with its own AI." name="description"/>
+  <meta content="Verify Receipt | Frijolito" property="og:title"/>
+  <meta content="Verify Receipt on Frijolito. Frijolito gives a small business or creator their own app with its own AI." property="og:description"/>
+  <meta content="website" property="og:type"/>
+  <meta content="https://frijolito.app/verify/FJ2-4f5c7b27968e313ff4bc33d2d0791b7ed49687ed3b43d1bfab5e4ceb3bf9f750" property="og:url"/>
+  <meta content="Frijolito" property="og:site_name"/>
+  <meta content="https://frijolito.app/brand/og.png" property="og:image"/>
+  <meta content="1200" property="og:image:width"/>
+  <meta content="630" property="og:image:height"/>
+  <meta content="The Frijolito mark on paper" property="og:image:alt"/>
+  <meta content="summary_large_image" name="twitter:card"/>
+  <meta content="Verify Receipt | Frijolito" name="twitter:title"/>
+  <meta content="Verify Receipt on Frijolito. Frijolito gives a small business or creator their own app with its own AI." name="twitter:description"/>
+  <meta content="https://frijolito.app/brand/og.png" name="twitter:image"/>
+  <!-- Agent shelf (Dec 13): who Frijolito is, as schema.org, for agents that read the page before scripts run. -->
+  <script type="application/ld+json">
+   {"@context":"https://schema.org","@graph":[
+        {"@type":"Organization","@id":"https://frijolito.app/#org","name":"Frijolito","url":"https://frijolito.app/","logo":"https://frijolito.app/brand/og.png","sameAs":["https://chatgpt.com/b/frijolito","https://chatgpt.com/plugins/plugin_asdk_app_6b09eceb1aa48191b9dbbca1e66a13d6","https://claude.ai/directory/frijolito","https://claude.ai/plugins/id/plugin_01HHg75W5xGRckppbTtEH58m","https://chromewebstore.google.com/detail/ipdjidfoojfejnnjoegekkangglfidne","https://docs.frijolito.app/","https://github.com/slyaidevelop/frijolito-plugins","https://x.com/frijolitoapp","https://www.linkedin.com/company/frijolito-app/","https://www.instagram.com/frijolito.labs/"],"subjectOf":[{"@type":"TechArticle","name":"AI concierge for a fine jeweler","url":"https://docs.frijolito.app/use-cases/maurices-concierge"},{"@type":"TechArticle","name":"A city guide that AI agents can read","url":"https://docs.frijolito.app/use-cases/miami44-city-guide"},{"@type":"Article","name":"Maurice's Jewelers: a Miami jeweler with an AI concierge","url":"https://frijolito.app/work/maurices"},{"@type":"DiscussionForumPosting","name":"Frijolito, second independent issuer of x402 delivery receipts in production","url":"https://github.com/x402-foundation/x402/issues/3758#issuecomment-7862432379"}],"knowsAbout":["signed receipts for AI agent work","x402 delivery receipts","post-quantum signatures","AI assistants for small businesses","Claude and ChatGPT connectors"],"description":"Your own app in your name and colors, run with Lito. Nothing goes out without your yes, and every job ends in a receipt anyone can check."},
+        {"@type":"WebSite","@id":"https://frijolito.app/#site","name":"Frijolito","url":"https://frijolito.app/","publisher":{"@id":"https://frijolito.app/#org"},"inLanguage":["en","es","pt"]},
+        {"@type":"WebSite","@id":"https://client.frijolito.app/#site","name":"Frijolito Studio","url":"https://client.frijolito.app/","publisher":{"@id":"https://frijolito.app/#org"}},
+        {"@type":"WebSite","@id":"https://social.frijolito.app/#site","name":"Frijolito Social","url":"https://social.frijolito.app/","publisher":{"@id":"https://frijolito.app/#org"}},
+        {"@type":"WebSite","@id":"https://sound.frijolito.app/#site","name":"Frijolito Sound","url":"https://sound.frijolito.app/","publisher":{"@id":"https://frijolito.app/#org"}}
+      ]}
+  </script>
+  <script crossorigin="" src="/assets/index-DiamTSJN.js" type="module">
+  </script>
+  <link crossorigin="" href="/assets/vendor-react-CAhrQM4K.js" rel="modulepreload"/>
+  <link crossorigin="" href="/assets/vendor-data-A0KKbFsm.js" rel="modulepreload"/>
+  <link crossorigin="" href="/assets/index-CfCxuXUr.css" rel="stylesheet"/>
+  <script type="module">
+   if (window.self === window.top) {
+  let lastPath = "";
+  // The visitor's analytics_storage choice from window.__b44Consent; null until one is known.
+  let consentGranted = null;
+  function getPageNameFromPath(path) {
+    const segments = path.split("/").filter(Boolean);
+    return segments[0] || null;
+  }
+  // Same rules as @base44/sdk analytics. Read on every send: the server sets the meta.
+  function analyticsMode() {
+    const meta = document.querySelector('meta[name="base44-analytics"]');
+    return meta ? meta.getAttribute("content") : null;
+  }
+  function deniedBefore() {
+    try {
+      return window.localStorage.getItem("base44_analytics_denied") === "1";
+    } catch (e) {
+      return false;
+    }
+  }
+  function mayTrack() {
+    const mode = analyticsMode();
+    if (mode === "off") return false;
+    if (mode === "consent") return consentGranted === true;
+    if (mode === "on") return consentGranted === null ? !deniedBefore() : consentGranted;
+    return true;
+  }
+  function trackPageView() {
+    if (!mayTrack()) return;
+    const path = window.location.pathname;
+    if (path === lastPath) return;
+    lastPath = path;
+    const pageName = getPageNameFromPath(path) || "home";
+    const appId = "6a91c3cd85c6917448075c97";
+    if (!appId) return;
+    fetch(`/api/app-logs/${appId}/log-user-in-app/${pageName}`, {
+      method: "POST",
+    }).catch(() => {});
+  }
+  const originalPushState = history.pushState.bind(history);
+  history.pushState = function (...args) {
+    originalPushState(...args);
+    trackPageView();
+  };
+  const originalReplaceState = history.replaceState.bind(history);
+  history.replaceState = function (...args) {
+    originalReplaceState(...args);
+    trackPageView();
+  };
+  window.addEventListener("popstate", trackPageView);
+  // A module script runs after the head's classic scripts, so the listener exists by now.
+  // Without it, "consent" never sends and "on" relies on the saved Decline only.
+  try {
+    if (window.__b44Consent) {
+      window.__b44Consent.on(
+        "analytics_storage",
+        function () {
+          consentGranted = true;
+          trackPageView();
+        },
+        function () {
+          consentGranted = false;
+          // A later grant sends the page the visitor is on, even one they saw before.
+          lastPath = "";
+        }
+      );
+    }
+  } catch (e) {}
+  trackPageView();
+}
+  </script>
+  <script>
+   (function () {
+  var CLOSED_KEY = 'b44_demo_banner_closed';
+  var token = null;
+  try {
+    // The first load still carries the token in the URL: the SDK stores it after this runs.
+    token = new URLSearchParams(location.search).get('access_token') || localStorage.getItem('base44_access_token');
+  } catch (e) {}
+  var claims = null;
+  try {
+    var part = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+    claims = JSON.parse(atob(part + '==='.slice((part.length + 3) % 4)));
+  } catch (e) {}
+  if (!claims || claims.synthetic_origin !== 'demo' || !(claims.exp * 1000 > Date.now())) return;
+  try { if (sessionStorage.getItem(CLOSED_KEY)) return; } catch (e) {}
+
+  var show = function () {
+    var bar = document.createElement('div');
+    bar.setAttribute('role', 'status');
+    bar.setAttribute('data-testid', 'b44-demo-banner');
+    bar.style.cssText = 'position:fixed;left:16px;right:16px;bottom:16px;margin:0 auto;max-width:560px;z-index:2147483647;'
+      + 'display:flex;align-items:center;gap:12px;padding:12px 16px;border-radius:12px;background:#18181b;color:#fafafa;'
+      + 'font:14px/1.4 system-ui,-apple-system,sans-serif;box-shadow:0 4px 16px rgba(0,0,0,.25)';
+    var text = document.createElement('span');
+    text.style.flex = '1';
+    text.textContent = "This is a demo. File uploads, generating text or images, and payments work once you use the template.";
+    var cta = document.createElement('a');
+    cta.href = "https://app.base44.com/remix-app/6a91c3cd85c6917448075c97";
+    cta.target = '_top';
+    cta.setAttribute('data-testid', 'b44-demo-banner-use-template');
+    cta.textContent = "Use template";
+    cta.style.cssText = 'flex:none;padding:6px 12px;border-radius:8px;background:#fafafa;color:#18181b;font-weight:600;text-decoration:none;white-space:nowrap';
+    var close = document.createElement('button');
+    close.type = 'button';
+    close.setAttribute('aria-label', 'Close');
+    close.textContent = '\u00d7';
+    close.style.cssText = 'background:none;border:0;color:inherit;font-size:20px;line-height:1;cursor:pointer;padding:0 4px';
+    var dismiss = function () {
+      bar.remove();
+      observer.disconnect();
+      window.removeEventListener('resize', place);
+      try { sessionStorage.setItem(CLOSED_KEY, '1'); } catch (e) {}
+    };
+    close.onclick = dismiss;
+    bar.appendChild(text);
+    bar.appendChild(cta);
+    bar.appendChild(close);
+    document.body.appendChild(bar);
+    // The "Edit with Base44" badge sits in the same corner on narrow screens: stand above it while it shows.
+    var place = function () {
+      var badge = document.getElementById('base44-edit-badge');
+      var b = badge && badge.getBoundingClientRect();
+      var r = bar.getBoundingClientRect();
+      var overlaps = b && b.height && b.left < r.right && b.right > r.left;
+      bar.style.bottom = (overlaps ? Math.max(16, window.innerHeight - b.top + 8) : 16) + 'px';
+    };
+    place();
+    var observer = new MutationObserver(place);
+    observer.observe(document.body, { childList: true });
+    window.addEventListener('resize', place);
+    // On a phone it covers the app's own bottom controls (a nav bar, an add button): show it once, then step aside.
+    if (window.innerWidth <= 640) setTimeout(dismiss, 10000);
+  };
+  if (document.body) show(); else document.addEventListener('DOMContentLoaded', show);
+})();
+  </script>
+  <script>
+   !function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';n.queue=[];t=b.createElement(e);t.async=!0;t.src=v;s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)}(window,document,'script','https://connect.facebook.net/en_US/fbevents.js');fbq('init',"1914482459984684",{},{agent:"Base44"});fbq('track','PageView');window.__b44MetaCtx=function(){try{var c=document.cookie||'',g=function(n){var m=c.match('(^|; )'+n+'=([^;]*)');return m?decodeURIComponent(m[2]):null},p=g('_fbp'),k=g('_fbc'),o={};if(p)o.fbp=p;if(k)o.fbc=k;return o}catch(e){return{}}};
+  </script>
+  <meta content="on" name="base44-analytics"/>
+  <script id="b44-consent-listener">
+   (function () {
+  if (window.__b44Consent) return;
+  var state = {};
+  var listeners = [];
+  function notify(listener) {
+    try {
+      (state[listener.category] === "granted" ? listener.grant : listener.revoke)();
+    } catch (e) {}
+  }
+  function read(entry) {
+    if (!entry || entry[0] !== "consent" || entry[1] !== "update" || !entry[2]) return;
+    for (var category in entry[2]) {
+      state[category] = entry[2][category];
+      for (var i = 0; i < listeners.length; i++) {
+        if (listeners[i].category === category) notify(listeners[i]);
+      }
+    }
+  }
+  var dataLayer = (window.dataLayer = window.dataLayer || []);
+  // The banner may have restored the visitor's saved choice before this script ran.
+  for (var i = 0; i < dataLayer.length; i++) read(dataLayer[i]);
+  var push = dataLayer.push;
+  dataLayer.push = function () {
+    var result = push.apply(dataLayer, arguments);
+    for (var j = 0; j < arguments.length; j++) read(arguments[j]);
+    return result;
+  };
+  window.__b44Consent = {
+    on: function (category, grant, revoke) {
+      var listener = { category: category, grant: grant, revoke: revoke };
+      listeners.push(listener);
+      if (category in state) notify(listener);
+    },
+  };
+})();
+  </script>
+  <meta content="on" data-source="default" name="base44-visitor-tracking"/>
+  <script id="b44-visitor-tracking">
+   (function () {
+  try {
+    if (window.top !== window) return;
+    var CONSENT_CATEGORY = "analytics_storage";
+    var attributes = "; Path=/; Secure; SameSite=Lax";
+    var keep = "; Max-Age=2592000" + attributes;
+    // Read now: the app's router may drop ?ref= before the visitor consents.
+    var referrerId = new URLSearchParams(window.location.search).get("ref");
+    var referrerOrigin = document.referrer && new URL(document.referrer).origin;
+    function write() {
+      if (referrerId && /^[0-9a-f]{24}$/i.test(referrerId)) {
+        document.cookie = "base44_referrer_id=" + referrerId + keep;
+      }
+      // First touch: a return from a sign-in or checkout page must not replace who sent the visitor.
+      var hasOrigin = /(?:^|;\s*)base44_referrer_origin=/.test(document.cookie);
+      if (!hasOrigin && /^https?:\/\//.test(referrerOrigin) && referrerOrigin !== window.location.origin) {
+        document.cookie = "base44_referrer_origin=" + referrerOrigin + keep;
+      }
+    }
+    function clear() {
+      document.cookie = "base44_referrer_id=; Max-Age=0" + attributes;
+      document.cookie = "base44_referrer_origin=; Max-Age=0" + attributes;
+    }
+    var meta = document.querySelector('meta[name="base44-visitor-tracking"]');
+    var signal = navigator.globalPrivacyControl;
+    // Global Privacy Control opts the visitor out of tracking Base44 turned on by default.
+    var optOut = meta && meta.getAttribute("data-source") === "default" && signal;
+    if (meta && meta.getAttribute("data-privacy-signals") === "honor") {
+      optOut = signal || navigator.doNotTrack === "1";
+    }
+    if (optOut) {
+      clear();
+    } else if (meta && meta.content === "consent") {
+      window.__b44Consent.on(CONSENT_CATEGORY, write, clear);
+    } else {
+      write();
+    }
+  } catch (e) {}
+})();
+  </script>
+  <meta content="https://frijolito.app/verify/FJ2-4f5c7b27968e313ff4bc33d2d0791b7ed49687ed3b43d1bfab5e4ceb3bf9f750" name="twitter:url"/>
+  <script>
+   (function () {
+  var titles = {"/delivery": "Desk Delivery | Frijolito", "/agents/token": "Agents Token | Frijolito", "/login": "Login | Frijolito", "/signed-in": "Signed In | Frijolito", "/register": "Join | Frijolito", "/commissioning": "Studio Redirect | Frijolito", "/connect/gmail": "Studio Redirect | Frijolito", "/forgot-password": "Forgot Password | Frijolito", "/reset-password": "Reset Password | Frijolito", "/oauth/consent": "O Auth Consent | Frijolito", "/composio-pair": "Composio Pairing | Frijolito", "/composio-connect": "Composio Connect | Frijolito", "/composio-verify": "Composio Verify | Frijolito", "/": "Frijolito", "/invite": "Invite Entry | Frijolito", "/concept": "About | Frijolito", "/about": "About | Frijolito", "/journey": "Journey | Frijolito", "/docs": "Docs | Frijolito", "/answers": "Answers | Frijolito", "/meet": "Meet | Frijolito", "/work/maurices": "Work Maurices | Frijolito", "/deck": "Ecosystem Tour | Frijolito", "/tour": "Ecosystem Tour | Frijolito", "/contact": "Contact | Frijolito", "/newsletter": "Newsletter | Frijolito", "/privacy": "Privacy Policy | Frijolito", "/terms": "Terms Of Use | Frijolito", "/verify": "Verify Receipt | Frijolito", "/keys": "Test Key | Frijolito", "/witness": "Skill Witness | Frijolito", "/witness/start": "Witness Start | Frijolito", "/miami44": "Miami44 Civic | Frijolito", "/witness/how": "Witness Start | Frijolito", "/id": "Verify Id | Frijolito", "/join": "Join | Frijolito", "/card": "Calling Card | Frijolito", "/muse": "Muse Pack | Frijolito", "/mind": "Mind | Frijolito", "/discord/link": "Discord Link | Frijolito", "/verification": "About | Frijolito", "/limited-use": "Limited Use | Frijolito", "/connector": "Connector Api | Frijolito", "/connector-api": "Connector Api | Frijolito", "/connector/legacy": "Connector Api Legacy | Frijolito", "/connect": "Connect | Frijolito", "/grok": "Grok | Frijolito", "/agents": "Agents | Frijolito", "/developers": "Developers | Frijolito", "/pay-per-call": "Pay Per Call | Frijolito", "/x402": "X402 | Frijolito", "/google": "Google Enterprise | Frijolito", "/shopify-receipts": "Shopify Receipts Pilot | Frijolito", "/claude": "Claude Plugin | Frijolito", "/connectors/verify": "Verify Connector | Frijolito", "/connectors/verify/privacy": "Verify Connector Privacy | Frijolito", "/chatgpt": "Chat GPT Plugin | Frijolito", "/strands-box": "Strands Box | Frijolito", "/film": "Frijolito", "/door": "Door | Frijolito", "/text-door": "Text Door | Frijolito", "/builder": "Builder | Frijolito", "/desk": "Section Redirect | Frijolito", "/ops": "Section Redirect | Frijolito", "/shopify": "Shopify Receipts | Frijolito", "/composio-client": "Composio Client | Frijolito", "/rooms": "Rooms | Frijolito", "/meeting-table": "Meeting Table | Frijolito", "/welcome": "Frijolito"};
+  // PascalCase boundaries -> "-", mirroring _PASCAL_BOUNDARY_RE without lookbehind
+  // (old Safari fails to PARSE a lookbehind, taking the whole script down).
+  var dashed = function (s) {
+    return s.replace(/([a-z0-9])([A-Z])/g, "$1-$2").replace(/([A-Z])([A-Z][a-z])/g, "$1-$2");
+  };
+  var decode = function (s) {
+    // A %2F inside ONE segment must not become a structural separator: /blog/foo%2Fbar is a
+    // dynamic slug, and letting it split would match a static /blog/foo/bar and write ITS title.
+    try { var d = decodeURIComponent(s); return d.indexOf("/") < 0 ? d : s; } catch (e) { return s; }
+  };
+  var segments = function (path) { return path.split("/").filter(Boolean).map(decode); };
+  var norm = function (path) {
+    var parts = segments(path).map(function (s) { return dashed(s).toLowerCase(); });
+    return parts.length ? "/" + parts.join("/") : "/";
+  };
+  var lastPath = location.pathname, written = document.title, on = true;
+  var sync = function () {
+    // Path only: a hash/query change is the same page, and the SDK strips its own auth
+    // params with replaceState -- neither must clobber a server-rendered title in place.
+    if (!on || location.pathname === lastPath) return;
+    lastPath = location.pathname;
+    if (document.title !== written) { on = false; return; }
+    // Write ONLY a title the map proves. An unmapped path is a dynamic route (/blog/:slug) the
+    // map cannot carry, and writing a placeholder there is destructive, not merely vague: the
+    // prerender worker runs no setUserAgent, so its capture browser reads as human and executes
+    // this script, and coordinator.js's settle wait explicitly tolerates a full navigation --
+    // a redirect landing on an unmapped path would bake the placeholder into the stored
+    // snapshot. Leaving the title alone degrades to today's behavior instead.
+    // Exact lookup only. A dash-stripped retry here would let a genuinely different /set-up
+    // claim /setup: the map carries a dash-free key only where a PascalCase boundary put the
+    // dashes there, and the client cannot tell the two apart. The map emits every reachable
+    // shape per segment instead (_client_url_variants).
+    var title = titles[norm(location.pathname)];
+    if (title === undefined) return;
+    document.title = title;
+    // Re-read: the setter stores verbatim but the getter strips and collapses whitespace, so
+    // keeping the assigned string would make the next sync() read our own write as the app's.
+    written = document.title;
+  };
+  var wrap = function (fn) {
+    // The history entry is already pushed by the time sync() runs, so a throw here would
+    // surface inside the host app's router and break navigation. This is injected into apps
+    // we cannot test, so it swallows rather than trusting the trace.
+    return function () {
+      var r = fn.apply(this, arguments);
+      try { sync(); } catch (e) {}
+      return r;
+    };
+  };
+  history.pushState = wrap(history.pushState);
+  history.replaceState = wrap(history.replaceState);
+  window.addEventListener("popstate", sync);
+})();
+  </script>
+  <meta content="yes" name="mobile-web-app-capable"/>
+  <meta content="Frijolito" name="apple-mobile-web-app-title"/>
+  <link href="https://frijolito.app/verify/FJ2-4f5c7b27968e313ff4bc33d2d0791b7ed49687ed3b43d1bfab5e4ceb3bf9f750" rel="canonical"/>
+  <script data-seo-source="builder" type="application/ld+json">
+   {"@context": "https://schema.org", "@type": "WebSite", "name": "Frijolito", "url": "https://frijolito.app"}
+  </script>
+  <script data-seo-source="builder" type="application/ld+json">
+   {"@context": "https://schema.org", "@type": "Organization", "name": "Frijolito", "url": "https://frijolito.app", "logo": "https://media.base44.com/images/public/6a91c3cd85c6917448075c97/7a3f6e048_logo.png"}
+  </script>
+  <script data-seo-source="builder" type="application/ld+json">
+   {"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Home", "item": "https://frijolito.app/"}, {"@type": "ListItem", "position": 2, "name": "Verify Receipt", "item": "https://frijolito.app/verify"}, {"@type": "ListItem", "position": 3, "name": "Verify Receipt", "item": "https://frijolito.app/verify/FJ2-4f5c7b27968e313ff4bc33d2d0791b7ed49687ed3b43d1bfab5e4ceb3bf9f750"}]}
+  </script>
+  <script>
+   (function(){var SAMPLING_RATE=0.2;var sid=(crypto.randomUUID&&crypto.randomUUID())||(Date.now()+'-'+Math.random().toString(36).slice(2));function samplingValue(v){var h=2166136261;for(var i=0;i<v.length;i++){h^=v.charCodeAt(i);h=Math.imul(h,16777619);}return(h>>>0)/4294967296;}var QUOTA_KEY='base44_recordings_quota_reached:'+"6a91c3cd85c6917448075c97",QUOTA_PAUSE_MS=3600000;var _quotaPaused=false;try{_quotaPaused=Number(localStorage.getItem(QUOTA_KEY))>Date.now();}catch(_){}var _sampledOut=samplingValue(sid)>=SAMPLING_RATE||_quotaPaused;window.Base44=window.Base44||{};if(_sampledOut){var _noop=function(){};window.Base44.recordings=Object.freeze({version:'1',setUserID:_noop,setUserAnonymousID:_noop,setMetadata:_noop,event:_noop,issue:_noop,start:_noop,stop:_noop,isActive:function(){return false;},getSessionID:function(){return null;},getSessionURL:function(){return null;},forceFlushBatch:_noop});try{console.debug('[base44 recordings] '+(_quotaPaused?'recording limit reached':'session sampled out'));}catch(_){}return;}var s=document.createElement('script');window.Base44.__preQ=window.Base44.__preQ||[];if(!window.Base44.recordings){var _pre=function(m){return function(){if(window.Base44.__preQ.length<100)window.Base44.__preQ.push([m,Array.prototype.slice.call(arguments)]);};};window.Base44.recordings={version:'1',setUserID:_pre('setUserID'),setUserAnonymousID:_pre('setUserAnonymousID'),setMetadata:_pre('setMetadata'),event:_pre('event'),issue:_pre('issue'),start:_pre('start'),stop:_pre('stop'),isActive:function(){return false;},getSessionID:function(){return null;},getSessionURL:function(){return null;},forceFlushBatch:_pre('forceFlushBatch')};}s.src='https://unpkg.com/rrweb@2.0.0-alpha.20/dist/rrweb.umd.cjs';s.integrity='sha384-vi2VGEOczLoSZVrAqXzYd5VWgeBvxiOEgda6/sVzRK+lvhbs9TuqZ474UUptLXLB';s.crossOrigin='anonymous';s.async=true;s.onload=function(){if(!window.rrweb)return;var _started=false;var APP_ID="6a91c3cd85c6917448075c97";var INGEST_TOKEN="zbQWN5vOjdQMuRmIrs_L87QyzM97yPDd3VbMNLiTXno";var NETWORK_IGNORE_HEADERS=["cookie", "set-cookie", "authorization", "x-api-key"];var buffer=[];var lastFlush=Date.now();var recorderStopFn=null;var _stopRequested=false;var MAX_SESSION_MS=1800000;var IDLE_TIMEOUT_MS=900000;var lastActivityAt=0;var idleTimer=null;var maxTimer=null;var _sdkActive=null;var _sdkPending=[];var SDK_CAP=256;var sdkSafe=function(v){try{return String(v).slice(0,SDK_CAP);}catch(_){return '';}};var sdkDeep=function(v){try{return JSON.parse(JSON.stringify(v||{}));}catch(_){return {};}};var sdkEmit=function(method,payload){if(_sampledOut)return;var ev={method:method,payload:payload||{}};if(_sdkActive){try{_sdkActive('base44_sdk',Object.assign({method:method},payload||{}));}catch(_){}return;}if(_sdkPending.length<100)_sdkPending.push(ev);};window.Base44=window.Base44||{};window.Base44.recordings=Object.freeze({version:'1',setUserID:function(id){sdkEmit('setUserID',{value:sdkSafe(id)});},setUserAnonymousID:function(id){sdkEmit('setUserAnonymousID',{value:sdkSafe(id)});},setMetadata:function(key,value){if(_sampledOut)return;if(typeof key!=='string'||key.length>64)return;var v;try{v=JSON.parse(JSON.stringify(value));}catch(_){return;}sdkEmit('setMetadata',{key:key,value:v});},event:function(name,payload){if(_sampledOut)return;if(typeof name!=='string')return;sdkEmit('event',{name:name.slice(0,64),payload:sdkDeep(payload)});},issue:function(name,payload){if(_sampledOut)return;if(typeof name!=='string')return;sdkEmit('issue',{name:name.slice(0,64),payload:sdkDeep(payload)});},start:function(){},stop:function(){stopRecording('manual',true);},isActive:function(){return !_sampledOut&&!_stopRequested&&!!recorderStopFn;},getSessionID:function(){return _sampledOut?null:sid;},getSessionURL:function(){return null;},forceFlushBatch:function(){if(_sampledOut)return;try{flush(false);}catch(_){}}});if(window.Base44.__preQ&&window.Base44.__preQ.length){var _pq=window.Base44.__preQ;window.Base44.__preQ=[];for(var _qi=0;_qi<_pq.length;_qi++){var _m=_pq[_qi][0],_a=_pq[_qi][1];try{var _fn=window.Base44.recordings[_m];if(typeof _fn==='function')_fn.apply(null,_a);}catch(_){}}}function redactUrl(u){try{u=String(u||'');var q=u.indexOf('?');if(q>=0)u=u.slice(0,q);var h=u.indexOf('#');if(h>=0)u=u.slice(0,h);return u;}catch(_){return'';}}function redactText(s){try{s=String(s||'');return s.replace(/https?:\/\/[^\s)'\"]+|\/[^\s)'\"]*[?#][^\s)'\"]*/g,function(m){return redactUrl(m);});}catch(_){return'';}}function stopRecording(reason,dropBuffered){if(_stopRequested){if(dropBuffered)buffer.length=0;return;}if(!dropBuffered){try{flush(false);}catch(_){}}_stopRequested=true;buffer.length=0;if(idleTimer){try{clearTimeout(idleTimer);}catch(_){}idleTimer=null;}if(maxTimer){try{clearTimeout(maxTimer);}catch(_){}maxTimer=null;}if(recorderStopFn){try{recorderStopFn();recorderStopFn=null;}catch(_){}}try{if(reason)console.debug('[base44 recordings] stopped: '+reason);}catch(_){}}function scheduleIdleStop(){if(_stopRequested)return;if(idleTimer){try{clearTimeout(idleTimer);}catch(_){}}var wait=IDLE_TIMEOUT_MS-(Date.now()-lastActivityAt);if(wait<0)wait=0;idleTimer=setTimeout(function(){if(_stopRequested)return;if(Date.now()-lastActivityAt>=IDLE_TIMEOUT_MS)stopRecording('idle_timeout',false);else scheduleIdleStop();},wait);}function markActivity(){if(_stopRequested)return;lastActivityAt=Date.now();scheduleIdleStop();}function isMeaningfulActivityEvent(ev){try{return !!(ev&&ev.type===3&&ev.data&&((ev.data.source===2&&(ev.data.type===2||ev.data.type===4||ev.data.type===9))||ev.data.source===3||ev.data.source===5));}catch(_){return false;}}function sessionLifetimeCapture(){lastActivityAt=Date.now();maxTimer=setTimeout(function(){stopRecording('max_duration',false);},MAX_SESSION_MS);scheduleIdleStop();}function flush(ka){if(_stopRequested){buffer.length=0;return;}if(!buffer.length)return;var tok=null;try{tok=localStorage.getItem('base44_access_token');}catch(_){}var payload={app_id:APP_ID,session_id:sid,events:buffer.splice(0),page_url:redactUrl(location.href),user_agent:navigator.userAgent,access_token:tok};lastFlush=Date.now();var opts={method:'POST',headers:{'Content-Type':'application/json','X-Base44-Recording-Token':INGEST_TOKEN},body:JSON.stringify(payload)};if(ka)opts.keepalive=true;fetch('/api/runtime/session-recordings/ingest',opts).then(function(r){try{var skip=r.headers.get('X-Base44-Recording-Skip');if(skip==='excluded'||skip==='admin'){stopRecording('excluded',true);return;}if(skip==='sampled'){stopRecording('sampled',true);return;}}catch(_){}if(!r.ok){try{console.warn('session-recordings ingest http',r.status);}catch(_){}try{if(r.status===429&&r.headers.get('X-Base44-Recording-Limit')==='reached'){try{localStorage.setItem(QUOTA_KEY,String(Date.now()+QUOTA_PAUSE_MS));}catch(_){}stopRecording('quota_reached',true);}}catch(_){}}}).catch(function(e){try{console.warn('session-recordings ingest err',e);}catch(_){}});}function devtoolsCapture(){if(!(window.rrweb&&window.rrweb.record&&window.rrweb.record.addCustomEvent))return;var add=window.rrweb.record.addCustomEvent;var inside=false;function safe(fn){return function(){if(inside)return;inside=true;try{return fn.apply(this,arguments);}finally{inside=false;}};}['log','info','warn','error','debug'].forEach(function(level){var orig=console[level];if(!orig)return;console[level]=function(){try{add('console',{level:level});}catch(_){}return orig.apply(console,arguments);};});window.addEventListener('error',safe(function(e){add('error',{message:redactText(String(e.message||'unknown')),source:redactUrl(e.filename||''),line:e.lineno||0,col:e.colno||0,stack:e.error&&e.error.stack?redactText(String(e.error.stack).slice(0,1000)):''});}));window.addEventListener('unhandledrejection',safe(function(e){var r=e.reason||{};add('error',{message:redactText(String(r.message||r||'unhandled rejection')),stack:r.stack?redactText(String(r.stack).slice(0,1000)):'',rejection:true});}));if(window.fetch){var of=window.fetch.bind(window);window.fetch=function(input,init){var t0=performance.now();var method=(init&&init.method)||(input&&input.method)||'GET';var url=typeof input==='string'?input:(input&&input.url)||'';if(url.indexOf('/api/runtime/session-recordings/ingest')>=0)return of(input,init);var rurl=redactUrl(url);return of(input,init).then(function(r){try{add('network',{kind:'fetch',method:method,url:rurl,status:r.status,duration:Math.round(performance.now()-t0)});}catch(_){}return r;}).catch(function(e){try{add('network',{kind:'fetch',method:method,url:rurl,status:0,duration:Math.round(performance.now()-t0),error:String(e&&e.message||e)});}catch(_){}throw e;});};}if(window.XMLHttpRequest){var xp=window.XMLHttpRequest.prototype;var oo=xp.open,os=xp.send;xp.open=function(m,u){this.__gp_m=m;this.__gp_u=u;return oo.apply(this,arguments);};xp.send=function(){var xhr=this,t0=performance.now();xhr.addEventListener('loadend',function(){try{if((xhr.__gp_u||'').indexOf('/api/runtime/session-recordings/ingest')<0)add('network',{kind:'xhr',method:xhr.__gp_m||'GET',url:redactUrl(xhr.__gp_u),status:xhr.status,duration:Math.round(performance.now()-t0)});}catch(_){}});return os.apply(this,arguments);};}}var EMAIL_RE=/([a-zA-Z0-9._%+-]+)@([a-zA-Z0-9.-]+\.[a-zA-Z]{2,})/g;var MASK_EMAILS=true;var MASK_NUMBERS=false;var CAPTURE_IFRAMES=true;function maskTextFn(text){if(!MASK_EMAILS||typeof text!=='string')return text;return text.replace(EMAIL_RE,'[email]');}function performanceCapture(){if(!('PerformanceObserver' in window))return;if(!(window.rrweb&&window.rrweb.record&&window.rrweb.record.addCustomEvent))return;var addPerf=window.rrweb.record.addCustomEvent;function emit(metric,value){try{addPerf('performance',{metric:metric,value:value,timestamp:Date.now()});}catch(_){}}try{new PerformanceObserver(function(list){var entries=list.getEntries();var last=entries[entries.length-1];if(last)emit('LCP',Math.round(last.renderTime||last.loadTime||last.startTime||0));}).observe({type:'largest-contentful-paint',buffered:true});}catch(_){}try{new PerformanceObserver(function(list){var entries=list.getEntries();for(var i=0;i<entries.length;i++){var e=entries[i];emit('FID',Math.round(e.processingStart-e.startTime));}}).observe({type:'first-input',buffered:true});}catch(_){}try{var clsValue=0;new PerformanceObserver(function(list){var entries=list.getEntries();for(var i=0;i<entries.length;i++){var e=entries[i];if(!e.hadRecentInput){clsValue+=e.value;}}emit('CLS',Math.round(clsValue*1000)/1000);}).observe({type:'layout-shift',buffered:true});}catch(_){}try{new PerformanceObserver(function(list){var entries=list.getEntries();for(var i=0;i<entries.length;i++){var e=entries[i];if(e.name==='first-contentful-paint')emit('FCP',Math.round(e.startTime));}}).observe({type:'paint',buffered:true});}catch(_){}try{new PerformanceObserver(function(list){var entries=list.getEntries();for(var i=0;i<entries.length;i++){var e=entries[i];emit('TTFB',Math.round(e.responseStart));}}).observe({type:'navigation',buffered:true});}catch(_){}}function issueCapture(){if(_sampledOut)return;if(!(window.rrweb&&window.rrweb.record&&window.rrweb.record.addCustomEvent))return;var addIssue=window.rrweb.record.addCustomEvent;var _crashEmitted=false;function emitIssue(kind){var page='';try{page=location.pathname;}catch(_){}try{addIssue('base44_issue',{kind:kind,page:page});}catch(_){}}var isReload=false;try{if(performance.getEntriesByType){var navEntry=performance.getEntriesByType('navigation')[0];if(navEntry&&navEntry.type==='reload')isReload=true;}}catch(_){}if(!isReload){try{if(performance.navigation&&performance.navigation.type===1)isReload=true;}catch(_){}}if(isReload)emitIssue('page_refresh');try{window.addEventListener('unhandledrejection',function(){try{if(_crashEmitted)return;_crashEmitted=true;emitIssue('app_crash');}catch(_){}},true);}catch(_){}}function startRecord(){if(_started)return;if(_stopRequested){try{console.debug('[base44 recordings] stop requested before start; not recording');}catch(_){}return;}if(_sampledOut){try{console.debug('[base44 recordings] session sampled out');}catch(_){}return;}_started=true;var maskInputOptions={password:true,email:true};if(MASK_NUMBERS){maskInputOptions.number=true;maskInputOptions.tel=true;maskInputOptions.date=true;}var recordOpts={emit:function(ev){if(_stopRequested)return;if(isMeaningfulActivityEvent(ev))markActivity();try{if(ev&&ev.type===4&&ev.data&&typeof ev.data.href==='string')ev.data.href=redactUrl(ev.data.href);}catch(_){}buffer.push(ev);if(ev.type===2){flush(false);return;}if(buffer.length>=50||Date.now()-lastFlush>5000)flush(false);},maskAllInputs:true,maskInputOptions:maskInputOptions,maskTextFn:maskTextFn,maskTextSelector:'.session-record-mask,[data-no-record]',blockSelector:'.session-record-block,[data-no-record-block]',recordCanvas:false,inlineStylesheet:true,checkoutEveryNms:60000};if(CAPTURE_IFRAMES)recordOpts.iframe=true;recorderStopFn=window.rrweb.record(recordOpts);if(window.rrweb.record.addCustomEvent){_sdkActive=window.rrweb.record.addCustomEvent;for(var _i=0;_i<_sdkPending.length;_i++){var _e=_sdkPending[_i];try{_sdkActive('base44_sdk',Object.assign({method:_e.method},_e.payload||{}));}catch(_){}}_sdkPending=[];}devtoolsCapture();performanceCapture();issueCapture();sessionLifetimeCapture();setTimeout(function(){try{window.rrweb.record.takeFullSnapshot&&window.rrweb.record.takeFullSnapshot(true);}catch(_){}},1500);setInterval(function(){flush(false);},5000);window.addEventListener('beforeunload',function(){flush(true);});}function whenReady(){var tries=0;function check(){var root=document.getElementById('root')||document.querySelector('main')||document.body;if(root&&root.childElementCount>0)return startRecord();if(++tries>50)return startRecord();setTimeout(check,100);}check();}if(document.readyState==='complete')whenReady();else window.addEventListener('load',whenReady);};(document.head||document.body).appendChild(s);})();
+  </script>
+ </head>
+ <body>
+  <div aria-live="polite" class="is-boot" id="fj-hold" role="status">
+   <div class="fj-hold-in">
+    <svg aria-hidden="true" focusable="false" viewbox="0 0 64 64">
+     <path d="M49.3 48C52 43 52.5 38 52.3 33C52 22 47.5 14 44 11C40.5 8.5 36.5 8 33.1 8C24 8 17.5 15 16.3 22.9C15.5 28 14.5 31 12.5 34.5C10.5 38 10.4 42 11 45C12.5 52 20 58 30 58C35 58 39 56.5 42.4 54.1 Z" fill="currentColor">
+     </path>
+     <circle class="fj-hold-dot" cx="0" cy="0" r="2.6">
+      <animatemotion calcmode="spline" dur="2.4s" keypoints="0;1" keysplines=".45 0 .55 1" keytimes="0;1" repeatcount="indefinite">
+       <mpath href="#fj-hold-track">
+       </mpath>
+      </animatemotion>
+     </circle>
+     <path d="M52.86 51C56.1 45 56.7 39 56.46 33C56.1 19.8 50.7 10.2 46.5 6.6C42.3 3.6 37.5 3 33.42 3C22.5 3 14.7 11.4 13.26 20.88C12.3 27 11.1 30.6 8.7 34.8C6.3 39 6.18 43.8 6.9 47.4C8.7 55.8 17.7 63 29.7 63C35.7 63 40.5 61.2 44.58 58.32Z" fill="none" id="fj-hold-track">
+     </path>
+    </svg>
+    <p aria-hidden="true" class="fj-hold-say">
+    </p>
+   </div>
+   <span class="fj-hold-sr" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">
+   </span>
+  </div>
+  <script>
+   (function () {
+        var hold = document.getElementById("fj-hold");
+        // The front door and the tour paint on their own (the home page stays exactly as it is).
+        if (location.pathname === "/" || location.pathname === "/deck") { hold.remove(); return; }
+        try {
+          if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
+            var d = hold.querySelector(".fj-hold-dot"); d.innerHTML = ""; d.setAttribute("cx", "46.3"); d.setAttribute("cy", "52");
+          }
+        } catch (e) {}
+      })();
+  </script>
+  <div id="root">
+   <!-- Agent shelf (Dec 13): the front door's words in the first page load, for agents and readers that don't run
+         scripts. Visually hidden, so the home page looks exactly as before; React replaces it the moment the app mounts. -->
+   <main id="fj-first-words" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap">
+    <h1>
+     Frijolito: pick your app. We make it yours.
+    </h1>
+    <p>
+     Frijolito gives a small business or creator their own app in their name and colors, run with Lito, their own AI assistant. Nothing goes out without the owner's yes, and every job ends in a signed receipt anyone can check.
+    </p>
+    <h2>
+     The Frijolito apps
+    </h2>
+    <ul>
+     <li>
+      <a href="https://frijolito.app/">
+       Frijolito Core
+      </a>
+      : the core under every app. It keeps who asked, what was done and the proof.
+     </li>
+     <li>
+      <a href="https://client.frijolito.app/">
+       Studio
+      </a>
+      : each client's own private desk, invite only. Clients ask in plain words and approve before anything goes out.
+     </li>
+     <li>
+      <a href="https://miami44.com/">
+       Miami44
+      </a>
+      : a site and a concierge for every Miami place, powered by Frijolito.
+     </li>
+     <li>
+      <a href="https://social.frijolito.app/">
+       Frijolito Social
+      </a>
+      : what's happening across Frijolito, the Brief and the news it follows.
+     </li>
+     <li>
+      <a href="https://sound.frijolito.app/">
+       Frijolito Sound
+      </a>
+      : silent webs made for music artists.
+     </li>
+    </ul>
+    <h2>
+     Start here
+    </h2>
+    <ul>
+     <li>
+      <a href="https://frijolito.app/meet">
+       Meet Lito
+      </a>
+     </li>
+     <li>
+      <a href="https://frijolito.app/join">
+       Ask to join
+      </a>
+     </li>
+     <li>
+      <a href="https://frijolito.app/journey">
+       How it works
+      </a>
+     </li>
+     <li>
+      <a href="https://frijolito.app/verify">
+       Check a receipt
+      </a>
+     </li>
+     <li>
+      <a href="https://frijolito.app/pay-per-call">
+       Pay per call
+      </a>
+     </li>
+    </ul>
+    <h2>
+     Proof
+    </h2>
+    <ul>
+     <li>
+      <a href="https://docs.frijolito.app/">
+       Developer docs
+      </a>
+      , with use cases for
+      <a href="https://docs.frijolito.app/use-cases/maurices-concierge">
+       Maurice's Jewelers
+      </a>
+      and
+      <a href="https://docs.frijolito.app/use-cases/miami44-city-guide">
+       Miami44
+      </a>
+     </li>
+     <li>
+      <a href="https://frijolito.app/work/maurices">
+       Case study: Maurice's Jewelers
+      </a>
+     </li>
+     <li>
+      <a href="https://github.com/x402-foundation/x402/issues/3758#issuecomment-7862432379">
+       Second independent issuer of x402 delivery receipts in production
+      </a>
+     </li>
+    </ul>
+    <h2>
+     For AI agents
+    </h2>
+    <p>
+     Read
+     <a href="https://frijolito.app/llms.txt">
+      llms.txt
+     </a>
+     or the one-page
+     <a href="https://frijolito.app/agents.txt">
+      agents.txt
+     </a>
+     . Any agent can check a Frijolito receipt for free over MCP at https://frijolito.app/api/functions/frijolitoVerifyMcp, with no sign-in. Signed-in agents use the Frijolito MCP at https://frijolito.app/api/mcp.
+    </p>
+    <p>
+     <a href="https://frijolito.app/privacy">
+      Privacy
+     </a>
+     ·
+     <a href="https://frijolito.app/terms">
+      Terms
+     </a>
+    </p>
+   </main>
+  </div>
+ </body>
+</html>

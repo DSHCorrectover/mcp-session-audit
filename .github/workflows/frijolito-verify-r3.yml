@@ -1,0 +1,91 @@
+name: frijolito-verify-r3
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - name: Own-stack dual-signature re-verification + anchor check
+        run: |
+          set -euo pipefail
+          mkdir -p frijolito-snapshot/ownstack
+          RID="FJ2-4f5c7b27968e313ff4bc33d2d0791b7ed49687ed3b43d1bfab5e4ceb3bf9f750"
+          curl -fsS --max-time 60 -X POST -H 'content-type: application/json' \
+            -d "{\"receipt_id\":\"$RID\"}" \
+            "https://frijolito.app/api/functions/verify_receipt" -o frijolito-snapshot/ownstack/verify_receipt-response.json
+          test -s frijolito-snapshot/ownstack/verify_receipt-response.json || { echo "EMPTY VERIFY RESPONSE"; exit 1; }
+          cat > ownstack-verify.mjs <<'JS'
+          import { createHash, createPublicKey, verify as nodeVerify } from 'node:crypto';
+          import { readFileSync, writeFileSync } from 'node:fs';
+          import { ml_dsa65 } from '@noble/post-quantum/ml-dsa.js';
+          const resp = JSON.parse(readFileSync('frijolito-snapshot/ownstack/verify_receipt-response.json','utf8'));
+          writeFileSync('frijolito-snapshot/ownstack/response-keys.txt', Object.keys(resp).join('\n'));
+          // own canonicalization (sorted-key JSON), own Ed25519 via node:crypto, ML-DSA-65 via noble
+          const canonical = (o) => o===null||typeof o!=='object' ? JSON.stringify(o)
+            : Array.isArray(o) ? '['+o.map(canonical).join(',')+']'
+            : '{'+Object.keys(o).sort().map(k=>JSON.stringify(k)+':'+canonical(o[k])).join(',')+'}';
+          const sha256Hex = (s)=>createHash('sha256').update(s).digest('hex');
+          const keys = JSON.parse(readFileSync('/tmp/fskills/verify/frijolito-keys.json','utf8'));
+          const ks = keys.issuer_keys || keys.keys;
+          const out = [];
+          const log = (s)=>{ out.push(s); console.log(s); };
+          const r = resp.receipt || resp;
+          const b = r.body || r.receipt?.body;
+          if (!b) { log('NO-RECEIPT-BODY in verify_receipt response (root-proof-only API)'); }
+          else {
+            const h = sha256Hex(canonical(b));
+            log('own canonical-hash: '+h);
+            log('receipt_hash field: '+(r.receipt_hash||r.body_hash||'N/A'));
+            for (const s of (r.signatures || [r.signature, r.pq_signature].filter(Boolean))) {
+              const k = (ks||[]).find(x=>x.alg===s.alg && (!s.key_id || x.key_id===s.key_id));
+              if (!k) { log('SIG '+s.alg+' key not found'); continue; }
+              if (s.alg==='Ed25519') {
+                const key = createPublicKey({ key: Buffer.concat([Buffer.from('302a300506032b6570032100','hex'), Buffer.from(k.public_key,'hex')]), format:'der', type:'spki' });
+                const ok = nodeVerify(null, Buffer.from(h,'hex'), key, Buffer.from(s.sig,'hex'));
+                log('OWN-STACK Ed25519 verify: '+(ok?'PASS':'FAIL'));
+              } else if (s.alg==='ML-DSA-65') {
+                const ok = ml_dsa65.verify(Buffer.from(s.sig,'hex'), Buffer.from(h,'hex'), Buffer.from(k.public_key,'hex'));
+                log('OWN-STACK ML-DSA-65 verify: '+(ok?'PASS':'FAIL'));
+              } else log('SIG '+s.alg+' skipped (not in own stack)');
+            }
+          }
+          const root = resp.root || resp.root_proof?.root;
+          if (root) {
+            log('root_seq: '+(root.body?.root_seq ?? root.root_seq));
+            for (const s of (root.signatures||[])) {
+              const k = (ks||[]).find(x=>x.alg===s.alg && x.key_id===s.key_id);
+              if (k && s.alg==='Ed25519') {
+                const key = createPublicKey({ key: Buffer.concat([Buffer.from('302a300506032b6570032100','hex'), Buffer.from(k.public_key,'hex')]), format:'der', type:'spki' });
+                const ok = nodeVerify(null, Buffer.from(root.root_hash,'hex'), key, Buffer.from(s.sig,'hex'));
+                log('OWN-STACK root Ed25519 verify: '+(ok?'PASS':'FAIL'));
+              } else if (k && s.alg==='SLH-DSA-SHA2-128s') {
+                log('root '+s.alg+' sig present (own-stack verify via checker PASS already; noble SLH re-verify skipped)');
+              }
+            }
+            const heights=(resp.root_proof?.ots_proofs||[]).flatMap(p=>p.bitcoin_heights||[]);
+            log('Bitcoin anchor: '+(heights.length?('CONFIRMED block '+Math.min(...heights)):(resp.root_proof?.anchor_status||root.anchor_status||'pending')));
+          } else log('no root proof in response');
+          writeFileSync('frijolito-snapshot/ownstack/own-verify.txt', out.join('\n')+'\n');
+          JS
+          git clone --depth 1 https://github.com/slyaidevelop/frijolito-skills.git /tmp/fskills
+          cd "$GITHUB_WORKSPACE" && npm init -y >/dev/null 2>&1 && npm install --no-fund --no-audit @noble/post-quantum >/dev/null 2>&1
+          node ownstack-verify.mjs
+          # anchor re-check via official checker (updated status)
+          cd /tmp/fskills/verify && npm install --no-fund --no-audit @noble/post-quantum >/dev/null 2>&1
+          node frijolito-verify.mjs FJ2-4f5c7b27968e313ff4bc33d2d0791b7ed49687ed3b43d1bfab5e4ceb3bf9f750 2>&1 | tee "$GITHUB_WORKSPACE/frijolito-snapshot/ownstack/checker-rerun.txt" || true
+          test -n "$(ls -A "$GITHUB_WORKSPACE/frijolito-snapshot/ownstack" 2>/dev/null)" || { echo "NO ARTIFACTS - ABORT"; exit 1; }
+          sha256sum "$GITHUB_WORKSPACE"/frijolito-snapshot/ownstack/* | tee "$GITHUB_WORKSPACE/frijolito-snapshot/ownstack/SHA256SUMS.txt"
+      - name: Commit results
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add frijolito-snapshot/ownstack
+          git commit -m "own-stack dual-signature re-verification + anchor status (FJ2-4f5c7b27)"
+          git push

@@ -1,3 +1,4 @@
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  /home/runner/work/mcp-session-audit/mcp-session-audit/frijolito-snapshot/ownstack/SHA256SUMS.txt
 b5da6fd540d39333530dd7f15d6b060959d5c0558821a12d2cd7d1cd6e9cfe94  /home/runner/work/mcp-session-audit/mcp-session-audit/frijolito-snapshot/ownstack/checker-rerun.txt
 f632a9bbe65fa2fa4a4229693395b69f4ffcb55f039ecbe43af8c20a40dc348e  /home/runner/work/mcp-session-audit/mcp-session-audit/frijolito-snapshot/ownstack/own-verify.txt
 3517899fcecd0f4a75b50974aba5671b6f35c429bf22203669f8b979663e4f4f  /home/runner/work/mcp-session-audit/mcp-session-audit/frijolito-snapshot/ownstack/response-keys.txt

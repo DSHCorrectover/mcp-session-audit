@@ -1,0 +1,5 @@
+NO-RECEIPT-BODY in verify_receipt response (root-proof-only API)
+root_seq: 69
+OWN-STACK root Ed25519 verify: PASS
+root SLH-DSA-SHA2-128s sig present (own-stack verify via checker PASS already; noble SLH re-verify skipped)
+Bitcoin anchor: pending

@@ -1,0 +1,13 @@
+valid
+verdict
+receipt_id
+receipt_hash
+created_at
+demo
+receipt_kind
+proof_scope
+issuer
+signatures
+proof
+detail
+root

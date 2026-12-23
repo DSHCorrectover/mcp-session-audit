@@ -1,0 +1,30 @@
+name: frijolito-fetch-proxy
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - name: Fetch Frijolito receipt material (fail-fast, no swallowing)
+        run: |
+          set -euo pipefail
+          mkdir -p frijolito-snapshot
+          curl -fsS --retry 3 --max-time 60 "https://frijolito.app/.well-known/frijolito-keys.json" -o frijolito-snapshot/frijolito-keys.json
+          test -s frijolito-snapshot/frijolito-keys.json || { echo "EMPTY KEYS"; exit 1; }
+          curl -fsS --retry 3 --max-time 60 "https://frijolito.app/verify/FJ2-4f5c7b27968e313ff4bc33d2d0791b7ed49687ed3b43d1bfab5e4ceb3bf9f750" -o frijolito-snapshot/verify-FJ2.html
+          test -s frijolito-snapshot/verify-FJ2.html || { echo "EMPTY PAGE"; exit 1; }
+          sha256sum frijolito-snapshot/* | tee frijolito-snapshot/SHA256SUMS.txt
+          echo "ARTIFACT_ASSERT=PASS"
+      - name: Assert artifacts then commit
+        run: |
+          set -euo pipefail
+          test -n "$(ls -A frijolito-snapshot 2>/dev/null)" || { echo "NO ARTIFACTS - ABORT"; exit 1; }
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add frijolito-snapshot
+          git commit -m "frijolito receipt snapshot (artifact-verified, anonymous runner fetch)"
+          git push

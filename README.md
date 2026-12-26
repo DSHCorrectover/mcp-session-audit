@@ -21,6 +21,19 @@ Your existing MCP / agent control plane already handles authentication and polic
 **Counterexample register:** [`PHASE1-COUNTEREXAMPLES.md`](PHASE1-COUNTEREXAMPLES.md)  
 **90-day invention roadmap:** [`INVENTION-ROADMAP.md`](INVENTION-ROADMAP.md)
 
+
+## December 2026 field validation: why "signature valid" ≠ "authorization legal"
+
+Two public incidents in December 2026 illustrate the exact gap this repository addresses:
+
+1. **Ransomware wave on Kingdee K3 / Star private-cloud ERP** (CVE-2026-142748, CVSS 9.8, unauthenticated single-request RCE, patched by Microsoft 2026-12-08; automated exploitation reported within 24h — public telemetry: thousands of IIS servers compromised, finance ledgers encrypted).
+2. **AI-assisted intrusion into 50+ third-party payment providers' bank-enterprise direct channels** (Caixin, 2026-12-26): attackers entered enterprise-side ERP/OA systems, **modified system code, then issued fund-transfer instructions through the legitimate, correctly-signed banking interface**. Individual losses reported in the millions of RMB.
+
+The structural lesson, in both cases: the fund-transfer instructions were **cryptographically valid** — right interface, right signature, right account. What failed was the **authorization layer**: *who* authorized the code change, and *which* approval backed the new transfer logic. Most enterprise ERP and treasury systems have **no action-layer judgment data** deployed at all — nothing that can answer "was this action within granted authorization" with third-party re-verifiable evidence, at incident time or claim time.
+
+That is precisely the evidence layer this repository (and the [action-ref conformance vectors](https://github.com/giskard09/draft-etcheverry-action-ref/pull/12)) builds: fixed vectors, deterministic replay, verdicts a third party can recompute without trusting any console.
+
+
 ## Try it in 30 seconds
 
 ```bash

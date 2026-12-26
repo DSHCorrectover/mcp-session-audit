@@ -104,3 +104,6 @@ Guigui Wang — Correctover · wangguigui@correctover.com
 > **Terminology note**: "ACM CCS" always refers to the ACM Conference on Computer and Communications Security. The project abbreviation "CCS" (Correctover Conformance Suite, full name TBD by owner) is a separate term; docs avoid conflating them. SBSR full name: Subject-Bound Session Receipt.
 
 > 🤝 **Partnership open** — data assets & verification services: [PARTNERSHIP.md](https://github.com/DSHCorrectover/verifier-divergence-corpus/blob/main/PARTNERSHIP.md)
+
+## Community
+Reproducible verdicts, pilot inquiries, and the discussion floor live at **[correctover.com/community](https://correctover.com/community)** · GitHub Discussions: [correctover-scan](https://github.com/DSHCorrectover/correctover-scan/discussions/3)

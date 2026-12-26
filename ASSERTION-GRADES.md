@@ -46,3 +46,19 @@ trace each enclosing catch/if branch, and confirm every reachable path matches
 the claim. Gate tool (Correctover workspace): `tools/callgraph-gate.py` —
 run it; if it lists a caller whose branch goes elsewhere, the claim is
 falsified until every branch is traced.
+
+## Test discriminative power (M13, 2026-12-26)
+
+Assertion grades cover the *claims*; M13 covers the *tests that verify them*. Any
+test/spec/fixture delivered as part of a disclosure or conformance run must carry
+discriminative-power evidence:
+
+- **Mutation check**: reversing the assertion must make the test fail. A test that
+  cannot fail (catch-all handlers, terminal `assert.ok(true)`) is a green light
+  without a sensor — invalid as evidence.
+- **Direct behavior pin**: where possible, assert the *observed* output of the
+  implementation under test (captured from a real run), not a tautology.
+
+Case record: PR#867 (x402-doctor vectors) CV5 originally passed on every path
+(`assert.fail` swallowed by its own `catch`); fixed in `a19373d` with a
+mutation-verified assertion after the host reviewer flagged it.
